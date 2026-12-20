@@ -1,0 +1,2290 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>노원·서울 부동산 허브 — 종합 실거래·시세·금융 대시보드</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg-canvas: #F6F6F2;
+      --bg-surface: #FFFFFF;
+      --bg-muted: #EFEFEA;
+      --text-primary: #18181B;
+      --text-secondary: #52525B;
+      --text-tertiary: #71717A;
+      --border-subtle: #E4E4DF;
+      --accent: #0F5C4D;
+      --accent-hover: #0B463B;
+      --accent-soft: #E8F2EF;
+      --up: #C2410C;
+      --up-soft: #FFF0E8;
+      --down: #1D4ED8;
+      --down-soft: #EEF3FF;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: "Inter", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3, h4, button, .keep-all {
+      word-break: keep-all;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .surface-card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+    }
+
+    .nav-tab {
+      position: relative;
+      color: var(--text-secondary);
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    .nav-tab:hover {
+      color: var(--text-primary);
+      background-color: var(--bg-muted);
+    }
+    .nav-tab.active {
+      color: var(--accent);
+      background-color: var(--accent-soft);
+      font-weight: 600;
+    }
+
+    .filter-chip {
+      border: 1px solid var(--border-subtle);
+      background-color: var(--bg-surface);
+      color: var(--text-secondary);
+      transition: all 0.15s ease;
+    }
+    .filter-chip:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .filter-chip.active {
+      background-color: var(--accent);
+      border-color: var(--accent);
+      color: #FFFFFF;
+    }
+
+    .calc-subtab {
+      border-bottom: 2px solid transparent;
+      color: var(--text-secondary);
+      transition: all 0.15s ease;
+    }
+    .calc-subtab.active {
+      border-bottom-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .btn-primary {
+      background-color: var(--accent);
+      color: #FFFFFF;
+      transition: background-color 0.15s ease, transform 0.1s ease;
+    }
+    .btn-primary:hover { background-color: var(--accent-hover); }
+    .btn-primary:active { transform: translateY(1px); }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    input[type="range"] {
+      accent-color: var(--accent);
+    }
+
+    .leaflet-container {
+      font-family: inherit;
+      z-index: 1;
+    }
+
+    /* Hide scrollbar on horizontal nav on tiny screens */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Modal animation */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-up { animation: fadeUp 0.2s ease-out; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-[#F6F6F2]/95 backdrop-blur border-b border-[#E4E4DF]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6">
+      <div class="flex items-center justify-between h-16 gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-[#0F5C4D] text-white flex items-center justify-center shrink-0">
+            <i data-lucide="building-2" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-[#18181B] leading-tight truncate">
+              노원·서울 부동산 허브
+            </h1>
+            <p class="text-[11px] text-[#71717A] leading-tight hidden sm:block">
+              2026년 12월 기준 · KB부동산 통계 및 노원구 실거래가·금융 계산
+            </p>
+          </div>
+        </div>
+
+        <nav class="hidden md:flex items-center gap-1" aria-label="주요 메뉴">
+          <button type="button" data-tab="overview" class="nav-tab active px-3.5 py-2 rounded-lg text-sm whitespace-nowrap flex items-center gap-1.5">
+            <i data-lucide="bar-chart-3" class="w-4 h-4"></i> 시장 브리핑
+          </button>
+          <button type="button" data-tab="listings" class="nav-tab px-3.5 py-2 rounded-lg text-sm whitespace-nowrap flex items-center gap-1.5">
+            <i data-lucide="map-pin" class="w-4 h-4"></i> 노원구 실거래
+          </button>
+          <button type="button" data-tab="explore3d" class="nav-tab px-3.5 py-2 rounded-lg text-sm whitespace-nowrap flex items-center gap-1.5">
+            <i data-lucide="box" class="w-4 h-4"></i> 3D 동네 탐색
+          </button>
+          <button type="button" data-tab="calculators" class="nav-tab px-3.5 py-2 rounded-lg text-sm whitespace-nowrap flex items-center gap-1.5">
+            <i data-lucide="calculator" class="w-4 h-4"></i> 금융·세금 계산
+          </button>
+          <button type="button" data-tab="saved" class="nav-tab px-3.5 py-2 rounded-lg text-sm whitespace-nowrap flex items-center gap-1.5">
+            <i data-lucide="bookmark" class="w-4 h-4"></i> 관심·임장메모
+            <span id="savedBadgeDesktop" class="ml-0.5 px-1.5 py-0.5 text-[11px] font-semibold rounded-full bg-[#0F5C4D] text-white tabular hidden">0</span>
+          </button>
+        </nav>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="hidden sm:inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full bg-[#EFEFEA] text-[#52525B]">
+            <span class="w-1.5 h-1.5 rounded-full bg-[#0F5C4D]"></span>
+            서울 노원구
+          </span>
+        </div>
+      </div>
+
+      <!-- Mobile Tabs -->
+      <nav class="md:hidden flex items-center gap-1 pb-2.5 overflow-x-auto no-scrollbar" aria-label="모바일 메뉴">
+        <button type="button" data-tab="overview" class="nav-tab active px-3 py-1.5 rounded-lg text-xs whitespace-nowrap flex items-center gap-1">
+          <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i> 시장 브리핑
+        </button>
+        <button type="button" data-tab="listings" class="nav-tab px-3 py-1.5 rounded-lg text-xs whitespace-nowrap flex items-center gap-1">
+          <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> 노원 실거래
+        </button>
+        <button type="button" data-tab="explore3d" class="nav-tab px-3 py-1.5 rounded-lg text-xs whitespace-nowrap flex items-center gap-1">
+          <i data-lucide="box" class="w-3.5 h-3.5"></i> 3D 탐색
+        </button>
+        <button type="button" data-tab="calculators" class="nav-tab px-3 py-1.5 rounded-lg text-xs whitespace-nowrap flex items-center gap-1">
+          <i data-lucide="calculator" class="w-3.5 h-3.5"></i> 계산기
+        </button>
+        <button type="button" data-tab="saved" class="nav-tab px-3 py-1.5 rounded-lg text-xs whitespace-nowrap flex items-center gap-1">
+          <i data-lucide="bookmark" class="w-3.5 h-3.5"></i> 관심·메모
+          <span id="savedBadgeMobile" class="px-1.5 py-0.2 text-[10px] font-semibold rounded-full bg-[#0F5C4D] text-white tabular hidden">0</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+    <!-- ==================== TAB 1: 시장 브리핑 ==================== -->
+    <section id="tab-overview" class="space-y-6 animate-fade-up">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#0F5C4D] mb-1">KB부동산 데이터허브 · 2026.12.14 기준</p>
+          <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">서울 및 전국 아파트 시장 요약</h2>
+        </div>
+        <p class="text-xs text-[#71717A]">
+          <span class="text-[#C2410C] font-medium">주황(▲ 상승)</span> · <span class="text-[#1D4ED8] font-medium">파랑(▼ 하락)</span> 한국 부동산 표기 기준
+        </p>
+      </div>
+
+      <!-- KPI Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="surface-card p-5">
+          <div class="flex items-center justify-between text-xs text-[#71717A] mb-2">
+            <span>서울 주간 매매평균</span>
+            <span class="px-2 py-0.5 rounded-full bg-[#EEF3FF] text-[#1D4ED8] font-semibold tabular">▼ 0.12%</span>
+          </div>
+          <div class="text-2xl sm:text-3xl font-bold text-[#18181B] tabular">16.40억</div>
+          <p class="mt-2 text-xs text-[#52525B] tabular">전국 평균 6.00억 <span class="text-[#1D4ED8]">(-0.03%)</span></p>
+        </div>
+
+        <div class="surface-card p-5">
+          <div class="flex items-center justify-between text-xs text-[#71717A] mb-2">
+            <span>서울 주간 전세평균</span>
+            <span class="px-2 py-0.5 rounded-full bg-[#FFF0E8] text-[#C2410C] font-semibold tabular">▲ 0.07%</span>
+          </div>
+          <div class="text-2xl sm:text-3xl font-bold text-[#18181B] tabular">7.40억</div>
+          <p class="mt-2 text-xs text-[#52525B] tabular">전국 평균 3.43억 <span class="text-[#C2410C]">(+0.07%)</span></p>
+        </div>
+
+        <div class="surface-card p-5">
+          <div class="flex items-center justify-between text-xs text-[#71717A] mb-2">
+            <span>서울 주간 전세가율</span>
+            <span class="px-2 py-0.5 rounded-full bg-[#FFF0E8] text-[#C2410C] font-semibold tabular">▲ 0.04%p</span>
+          </div>
+          <div class="text-2xl sm:text-3xl font-bold text-[#18181B] tabular">50.4%</div>
+          <p class="mt-2 text-xs text-[#52525B] tabular">전국 전세가율 69.0% <span class="text-[#C2410C]">(+0.03%p)</span></p>
+        </div>
+
+        <div class="surface-card p-5">
+          <div class="flex items-center justify-between text-xs text-[#71717A] mb-2">
+            <span>서울 소득대비주택가격(PIR)</span>
+            <span class="px-2 py-0.5 rounded-full bg-[#FFF0E8] text-[#C2410C] font-semibold tabular">▲ 0.76배</span>
+          </div>
+          <div class="text-2xl sm:text-3xl font-bold text-[#18181B] tabular">10.7배</div>
+          <p class="mt-2 text-xs text-[#52525B] tabular">3분기 기준 · 경기 8.8배 <span class="text-[#C2410C]">(+0.27배)</span></p>
+        </div>
+      </div>
+
+      <!-- Charts Row -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="surface-card p-5 sm:p-6">
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 class="text-base font-bold text-[#18181B]">평균 매매·전세가격 비교 (억원)</h3>
+              <p class="text-xs text-[#71717A] mt-0.5">2026년 12월 14일 주간 KB통계보드</p>
+            </div>
+            <span class="text-xs px-2 py-1 rounded-md bg-[#EFEFEA] text-[#52525B]">단위: 억</span>
+          </div>
+          <div class="relative h-72 w-full">
+            <canvas id="priceCompareChart"></canvas>
+          </div>
+        </div>
+
+        <div class="surface-card p-5 sm:p-6">
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 class="text-base font-bold text-[#18181B]">11월 매매·전세 전망지수 및 주간 지수</h3>
+              <p class="text-xs text-[#71717A] mt-0.5">기준선 100 초과 시 상승 전망 우세</p>
+            </div>
+            <span class="text-xs px-2 py-1 rounded-md bg-[#EFEFEA] text-[#52525B]">기준=100</span>
+          </div>
+          <div class="relative h-72 w-full">
+            <canvas id="sentimentChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Market Insight Strip -->
+      <div class="surface-card p-5 sm:p-6 bg-[#E8F2EF]/60 border-[#C8DED7]">
+        <div class="flex items-start gap-3">
+          <div class="w-8 h-8 rounded-lg bg-[#0F5C4D] text-white flex items-center justify-center shrink-0 mt-0.5">
+            <i data-lucide="compass" class="w-4 h-4"></i>
+          </div>
+          <div class="space-y-1.5 text-sm leading-relaxed text-[#18181B]">
+            <p class="font-semibold">2026년 12월 시장 체크포인트</p>
+            <p class="text-[#3F3F46] text-[13px]">
+              서울 11월 <strong>매매전망지수는 97.0 (-15.73p)</strong>로 기준선(100) 아래로 내려앉은 반면,
+              <strong>전세전망지수는 121.3 (-7.41p)</strong>으로 여전히 높은 상승 전망을 유지하고 있습니다.
+              주간 매매평균(16.40억)은 소폭 조정 중이며, 스트레스 DSR 3단계(+3.0%p) 환경에서 매수 전 실거래가 비교와 대출·세금 시뮬레이션을 함께 확인하는 것이 유리합니다.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top 10 Highest Price Complexes in Nowon-gu -->
+      <div class="surface-card p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 class="text-lg font-bold text-[#18181B]">노원구 아파트 최고가 순위 TOP 10</h3>
+            <p class="text-xs text-[#71717A] mt-0.5">출처: 집품 2026년 노원구 아파트 기준</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="topRankDongFilter" class="sr-only">동 필터</label>
+            <select id="topRankDongFilter" class="text-xs sm:text-sm border border-[#E4E4DF] rounded-lg px-3 py-1.5 bg-white text-[#18181B]">
+              <option value="전체">전체 동</option>
+              <option value="상계동">상계동</option>
+              <option value="중계동">중계동</option>
+              <option value="하계동">하계동</option>
+              <option value="공릉동">공릉동</option>
+              <option value="월계동">월계동</option>
+            </select>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left border-collapse min-w-[520px]">
+            <thead>
+              <tr class="border-b border-[#E4E4DF] text-xs text-[#71717A]">
+                <th class="py-2.5 pr-3 font-medium w-14">순위</th>
+                <th class="py-2.5 pr-3 font-medium">단지명</th>
+                <th class="py-2.5 pr-3 font-medium">법정동</th>
+                <th class="py-2.5 pr-3 font-medium">준공연도</th>
+                <th class="py-2.5 pr-3 font-medium">평형</th>
+                <th class="py-2.5 text-right font-medium">최고가</th>
+              </tr>
+            </thead>
+            <tbody id="topRankTableBody" class="divide-y divide-[#EFEFEA]"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: 노원구 실거래 ==================== -->
+    <section id="tab-listings" class="hidden space-y-5 animate-fade-up">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#0F5C4D] mb-1">2026년 11~12월 계약 · 당근부동산·집품·부동산114</p>
+          <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">노원구 최근 실거래 탐색</h2>
+        </div>
+        <p id="listingCountText" class="text-xs font-medium text-[#52525B] tabular">총 18건</p>
+      </div>
+
+      <!-- Filter Bar -->
+      <div class="surface-card p-4 sm:p-5 space-y-3">
+        <div class="flex flex-col md:flex-row gap-3">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <label for="listingSearch" class="sr-only">단지명 검색</label>
+            <input id="listingSearch" type="text" placeholder="단지명 또는 동 검색 (예: 중계주공, 상계, 임성)..."
+              class="w-full pl-9 pr-4 py-2 text-sm border border-[#E4E4DF] rounded-lg bg-[#F6F6F2]/60 focus:bg-white transition-colors" />
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="dongSelect" class="sr-only">동 선택</label>
+            <select id="dongSelect" class="text-sm border border-[#E4E4DF] rounded-lg px-3 py-2 bg-white text-[#18181B]">
+              <option value="전체">전체 동</option>
+              <option value="상계동">상계동</option>
+              <option value="중계동">중계동</option>
+              <option value="하계동">하계동</option>
+              <option value="공릉동">공릉동</option>
+              <option value="월계동">월계동</option>
+            </select>
+            <label for="sortSelect" class="sr-only">정렬</label>
+            <select id="sortSelect" class="text-sm border border-[#E4E4DF] rounded-lg px-3 py-2 bg-white text-[#18181B]">
+              <option value="dateDesc">최신 계약순</option>
+              <option value="priceDesc">높은 가격순</option>
+              <option value="priceAsc">낮은 가격순</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" data-deal-filter="전체" class="filter-chip active text-xs font-medium px-3 py-1.5 rounded-full">전체 거래</button>
+          <button type="button" data-deal-filter="매매" class="filter-chip text-xs font-medium px-3 py-1.5 rounded-full">매매</button>
+          <button type="button" data-deal-filter="전세" class="filter-chip text-xs font-medium px-3 py-1.5 rounded-full">전세</button>
+          <button type="button" data-deal-filter="신고가" class="filter-chip text-xs font-medium px-3 py-1.5 rounded-full">신고가 갱신</button>
+        </div>
+      </div>
+
+      <!-- Map + List Split -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Listing Cards -->
+        <div class="lg:col-span-7 space-y-3" id="listingsContainer"></div>
+
+        <!-- Map Panel -->
+        <div class="lg:col-span-5 surface-card p-4 sm:p-5 lg:sticky lg:top-20 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-[#18181B]">노원구 주요 거점 지도</h3>
+              <p class="text-[11px] text-[#71717A]">노원구청 · 노원역 기준 위치</p>
+            </div>
+            <button type="button" id="resetMapBtn" class="text-xs px-2.5 py-1 rounded-md border border-[#E4E4DF] text-[#52525B] hover:border-[#0F5C4D] hover:text-[#0F5C4D] transition-colors">
+              중심 이동
+            </button>
+          </div>
+          <div id="nowonMap" class="w-full rounded-xl overflow-hidden border border-[#E4E4DF]" style="height: 360px;"></div>
+          <p class="text-[11px] text-[#71717A] leading-relaxed">
+            실거래 카드에 표시된 가격은 2026년 11~12월 확인된 계약 기준이며, 지도는 검증된 노원구청(37.6542, 127.0568)·노원역(37.6564, 127.0635) 좌표를 중심으로 표시됩니다.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2.5: 3D 동네 탐색기 ==================== -->
+    <section id="tab-explore3d" class="hidden space-y-5 animate-fade-up">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#0F5C4D] mb-1">Three.js 인터랙티브 건축 모형 · 2026 실거래·최고가 기반</p>
+          <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">노원구 3D 동네 탐색기</h2>
+        </div>
+        <p class="text-xs text-[#71717A]">드래그: 회전 · 휠/핀치: 확대·축소 · 건물 클릭: 상세 시세</p>
+      </div>
+
+      <!-- Control Bar -->
+      <div class="surface-card p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[11px] font-semibold text-[#71717A] mr-1">시점</span>
+          <button type="button" data-preset="overview" class="filter-chip active text-xs font-medium px-2.5 py-1.5 rounded-full">조감도</button>
+          <button type="button" data-preset="sanggye" class="filter-chip text-xs font-medium px-2.5 py-1.5 rounded-full">상계·노원역</button>
+          <button type="button" data-preset="junggye" class="filter-chip text-xs font-medium px-2.5 py-1.5 rounded-full">중계 학군지</button>
+          <button type="button" data-preset="hagye" class="filter-chip text-xs font-medium px-2.5 py-1.5 rounded-full">하계·공릉</button>
+          <button type="button" data-preset="wolgye" class="filter-chip text-xs font-medium px-2.5 py-1.5 rounded-full">월계동</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="flex items-center gap-1.5">
+            <label for="mode3dSelect" class="text-[11px] font-semibold text-[#71717A]">색상·높이</label>
+            <select id="mode3dSelect" class="text-xs border border-[#E4E4DF] rounded-lg px-2.5 py-1.5 bg-white text-[#18181B]">
+              <option value="price">시세·가격순 (높이 비례)</option>
+              <option value="type">거래유형 (매매·전세·신고가)</option>
+              <option value="dong">법정동 구역별</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="sunTimeSlider" class="text-[11px] font-semibold text-[#71717A] whitespace-nowrap">일조 시각</label>
+            <input id="sunTimeSlider" type="range" min="6" max="21" step="0.5" value="13" class="w-24 sm:w-28" />
+            <span id="sunTimeLabel" class="text-xs font-semibold text-[#0F5C4D] tabular w-11 text-right">13:00</span>
+          </div>
+          <button type="button" id="toggleRotate3dBtn" class="text-xs px-2.5 py-1.5 rounded-lg border border-[#E4E4DF] text-[#52525B] hover:border-[#0F5C4D] hover:text-[#0F5C4D] transition-colors flex items-center gap-1 whitespace-nowrap">
+            <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i> 자동회전
+          </button>
+          <button type="button" id="toggleLabels3dBtn" class="text-xs px-2.5 py-1.5 rounded-lg border border-[#0F5C4D] bg-[#E8F2EF] text-[#0F5C4D] font-medium transition-colors whitespace-nowrap">
+            라벨 ON
+          </button>
+        </div>
+      </div>
+
+      <!-- 3D Viewport + Side Info Panel -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div class="lg:col-span-8 surface-card overflow-hidden relative" style="min-height: 460px;">
+          <div id="scene3dContainer" class="w-full h-[460px] sm:h-[520px] relative select-none cursor-grab active:cursor-grabbing bg-[#EAF1EF]"></div>
+          <div id="labels3dLayer" class="pointer-events-none absolute inset-0 overflow-hidden"></div>
+          <!-- Legend overlay -->
+          <div id="legend3d" class="absolute bottom-3 left-3 bg-white/90 backdrop-blur px-3 py-2 rounded-xl border border-[#E4E4DF] text-[11px] flex flex-wrap items-center gap-2.5 shadow-sm">
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#C2410C]"></span>14억+</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#D97706]"></span>8~14억</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#0F5C4D]"></span>5~8억</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#4B8B7B]"></span>5억 미만</span>
+          </div>
+          <div class="absolute top-3 left-3 bg-white/85 backdrop-blur px-2.5 py-1 rounded-lg border border-[#E4E4DF] text-[11px] text-[#52525B]">
+            <span class="inline-block w-2 h-2 rounded-full bg-[#38BDF8] mr-1"></span>중랑천 ·
+            <span class="inline-block w-2 h-2 rounded-full bg-[#2563EB] ml-1 mr-1"></span>4호선 ·
+            <span class="inline-block w-2 h-2 rounded-full bg-[#65A30D] ml-1 mr-1"></span>7호선
+          </div>
+          <div id="webglFallback" class="hidden absolute inset-0 bg-[#F6F6F2] flex items-center justify-center p-6 text-center">
+            <div class="space-y-2 max-w-xs">
+              <p class="text-sm font-bold text-[#18181B]">3D 뷰를 초기화할 수 없습니다.</p>
+              <p class="text-xs text-[#71717A]">브라우저의 WebGL 가속이 꺼져 있거나 리소스를 불러오는 중입니다.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Side Inspector Panel -->
+        <div class="lg:col-span-4 surface-card p-5 flex flex-col justify-between gap-4">
+          <div id="inspector3d" class="space-y-4">
+            <div class="space-y-1">
+              <div class="flex items-center gap-1.5" id="insp3dBadges">
+                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#E8F2EF] text-[#0F5C4D]">안내</span>
+              </div>
+              <h3 id="insp3dTitle" class="text-xl font-bold text-[#18181B]">3D 건물을 클릭해 보세요</h3>
+              <p id="insp3dSub" class="text-xs text-[#71717A]">노원구 주요 실거래 및 최고가 단지 배치 모형입니다.</p>
+            </div>
+
+            <div id="insp3dDetails" class="space-y-2.5 text-sm border-t border-[#EFEFEA] pt-4">
+              <div class="flex justify-between"><span class="text-[#52525B]">시세/가격</span><span class="font-bold text-[#18181B] tabular">-</span></div>
+              <div class="flex justify-between"><span class="text-[#52525B]">평형/세대</span><span class="font-medium tabular">-</span></div>
+              <div class="flex justify-between"><span class="text-[#52525B]">기준 정보</span><span class="font-medium tabular">-</span></div>
+            </div>
+
+            <p id="insp3dNote" class="p-3 rounded-xl bg-[#F6F6F2] text-xs text-[#52525B] leading-relaxed">
+              시간대 슬라이더를 움직이면 아침·한낮·노을·야간의 태양 각도와 그림자 변화를 확인할 수 있어 동 배치와 일조감을 미리 살펴볼 수 있습니다.
+            </p>
+          </div>
+
+          <div class="space-y-2 pt-2 border-t border-[#EFEFEA]">
+            <button type="button" id="insp3dCalcBtn" disabled class="btn-primary disabled:opacity-40 disabled:cursor-not-allowed w-full text-sm font-medium py-2.5 rounded-lg flex items-center justify-center gap-1.5">
+              <i data-lucide="calculator" class="w-4 h-4"></i> 이 가격으로 대출·세금 계산
+            </button>
+            <button type="button" id="insp3dBookmarkBtn" disabled class="w-full text-sm font-medium py-2 rounded-lg border border-[#E4E4DF] text-[#18181B] disabled:opacity-40 disabled:cursor-not-allowed hover:border-[#0F5C4D] hover:text-[#0F5C4D] transition-colors">
+              관심단지 저장
+            </button>
+            <p class="text-[11px] text-[#71717A] leading-snug pt-1">
+              * 건물 위치는 5개 법정동(상계·중계·하계·공릉·월계) 구역별 개념 배치이며, 높이는 2026년 검증된 실거래·최고가 데이터에 비례합니다.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Complex Chips -->
+      <div class="surface-card p-3.5 sm:p-4">
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <span class="text-[11px] font-semibold text-[#71717A] shrink-0">주요 단지 바로가기</span>
+          <div id="quickChips3d" class="flex items-center gap-1.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: 금융·세금 계산기 ==================== -->
+    <section id="tab-calculators" class="hidden space-y-5 animate-fade-up">
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-wider text-[#0F5C4D] mb-1">2026년 현행 제도 기준</p>
+        <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">금융·세금 시뮬레이터</h2>
+      </div>
+
+      <!-- Subtabs -->
+      <div class="border-b border-[#E4E4DF] flex items-center gap-6 overflow-x-auto no-scrollbar">
+        <button type="button" data-calc-tab="loan" class="calc-subtab active pb-3 text-sm whitespace-nowrap">주담대 LTV·스트레스 DSR</button>
+        <button type="button" data-calc-tab="tax" class="calc-subtab pb-3 text-sm whitespace-nowrap">취득세 계산기</button>
+        <button type="button" data-calc-tab="fee" class="calc-subtab pb-3 text-sm whitespace-nowrap">중개보수(복비) 계산기</button>
+      </div>
+
+      <!-- Calc 1: LTV / Stress DSR -->
+      <div id="calc-loan" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div class="lg:col-span-7 surface-card p-5 sm:p-6 space-y-5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="loanRegion" class="block text-xs font-semibold text-[#52525B] mb-1.5">규제 구분</label>
+              <select id="loanRegion" class="w-full text-sm border border-[#E4E4DF] rounded-lg px-3 py-2.5 bg-white">
+                <option value="nonreg">비규제지역</option>
+                <option value="reg">규제지역 (투기과열지구)</option>
+              </select>
+            </div>
+            <div>
+              <label for="loanBuyer" class="block text-xs font-semibold text-[#52525B] mb-1.5">주택 보유 상태</label>
+              <select id="loanBuyer" class="w-full text-sm border border-[#E4E4DF] rounded-lg px-3 py-2.5 bg-white">
+                <option value="nohome">무주택 세대주</option>
+                <option value="first">생애최초 주택 구입자</option>
+                <option value="onehome">1주택자 (처분 조건부)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="space-y-4">
+            <div>
+              <div class="flex justify-between text-xs mb-1.5">
+                <label for="loanPrice" class="font-semibold text-[#52525B]">주택 시가 (억원)</label>
+                <span id="loanPriceLabel" class="font-bold text-[#0F5C4D] tabular">8.0억 원</span>
+              </div>
+              <input id="loanPrice" type="range" min="2" max="20" step="0.5" value="8" class="w-full" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1.5">
+                <label for="loanIncome" class="font-semibold text-[#52525B]">연소득 (부부합산 가능, 만원)</label>
+                <span id="loanIncomeLabel" class="font-bold text-[#0F5C4D] tabular">8,000만 원</span>
+              </div>
+              <input id="loanIncome" type="range" min="3000" max="25000" step="500" value="8000" class="w-full" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label for="loanRate" class="block text-xs font-semibold text-[#52525B] mb-1.5">실제 금리 (연 %)</label>
+                <input id="loanRate" type="number" min="1" max="12" step="0.1" value="4.5"
+                  class="w-full text-sm border border-[#E4E4DF] rounded-lg px-3 py-2 bg-white tabular" />
+              </div>
+              <div>
+                <label for="loanYears" class="block text-xs font-semibold text-[#52525B] mb-1.5">대출 만기 (년)</label>
+                <select id="loanYears" class="w-full text-sm border border-[#E4E4DF] rounded-lg px-3 py-2 bg-white tabular">
+                  <option value="20">20년</option>
+                  <option value="30" selected>30년</option>
+                  <option value="40">40년</option>
+                </select>
+              </div>
+              <div>
+                <label for="loanExisting" class="block text-xs font-semibold text-[#52525B] mb-1.5">기존대출 연원리금 (만원)</label>
+                <input id="loanExisting" type="number" min="0" max="20000" step="100" value="0"
+                  class="w-full text-sm border border-[#E4E4DF] rounded-lg px-3 py-2 bg-white tabular" />
+              </div>
+            </div>
+
+            <label class="flex items-center gap-2.5 p-3 rounded-xl bg-[#F6F6F2] cursor-pointer">
+              <input id="loanStressToggle" type="checkbox" checked class="w-4 h-4 accent-[#0F5C4D]" />
+              <span class="text-xs sm:text-sm text-[#18181B]">
+                <strong>스트레스 DSR 3단계</strong> 가산금리 (+3.0%p) 적용
+                <span class="text-[#71717A] block text-[11px]">수도권·규제지역 기준 (2025.10.16 시행 하한)</span>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 surface-card p-5 sm:p-6 space-y-5">
+          <div>
+            <p class="text-xs font-semibold text-[#71717A]">최종 대출 가능 추정 한도</p>
+            <div id="loanFinalLimit" class="text-3xl sm:text-4xl font-bold text-[#0F5C4D] mt-1 tabular">0억 원</div>
+            <p id="loanBindingRule" class="text-xs text-[#52525B] mt-1.5"></p>
+          </div>
+
+          <div class="space-y-2.5 text-sm border-t border-[#EFEFEA] pt-4">
+            <div class="flex justify-between">
+              <span class="text-[#52525B]">LTV 기준 한도</span>
+              <span id="loanLtvLimit" class="font-semibold tabular">-</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[#52525B]">DSR 40% 기준 한도</span>
+              <span id="loanDsrLimit" class="font-semibold tabular">-</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[#52525B]">규제지역 상한</span>
+              <span id="loanCapLimit" class="font-semibold tabular">-</span>
+            </div>
+            <div class="flex justify-between pt-2.5 border-t border-[#EFEFEA]">
+              <span class="text-[#52525B]">예상 월 납입액 (원리금균등)</span>
+              <span id="loanMonthlyPay" class="font-bold text-[#18181B] tabular">-</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[#52525B]">DSR 산출 적용 금리</span>
+              <span id="loanAppliedRate" class="font-medium text-[#C2410C] tabular">-</span>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-[#F6F6F2] text-[11px] text-[#71717A] leading-relaxed">
+            은행권 DSR 40% 기준 단순 추정치입니다. 실제 대출 한도는 은행별 내부 심사, 방공제(소액임차보증금), 정책대출(디딤돌·보금자리론) 여부에 따라 달라집니다.
+          </div>
+        </div>
+      </div>
+
+      <!-- Calc 2: Acquisition Tax -->
+      <div id="calc-tax" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div class="lg:col-span-7 surface-card p-5 sm:p-6 space-y-5">
+          <div>
+            <div class="flex justify-between text-xs mb-1.5">
+              <label for="taxPrice" class="font-semibold text-[#52525B]">취득가액 (억원)</label>
+              <span id="taxPriceLabel" class="font-bold text-[#0F5C4D] tabular">7.5억 원</span>
+            </div>
+            <input id="taxPrice" type="range" min="1" max="25" step="0.1" value="7.5" class="w-full" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="taxHouseCount" class="block text-xs font-semibold text-[#52525B] mb-1.5">취득 후 주택 수</label>
+              <select id="taxHouseCount" class="w-full text-sm border border-[#E4E4DF] rounded-lg px-3 py-2.5 bg-white">
+                <option value="1">1주택 (기본세율)</option>
+                <option value="2">2주택</option>
+                <option value="3">3주택 이상</option>
+              </select>
+            </div>
+            <div>
+              <label for="taxRegion" class="block text-xs font-semibold text-[#52525B] mb-1.5">지역 구분</label>
+              <select id="taxRegion" class="w-full text-sm border border-[#E4E4DF] rounded-lg px-3 py-2.5 bg-white">
+                <option value="nonreg">비조정대상지역</option>
+                <option value="reg">조정대상지역</option>
+              </select>
+            </div>
+          </div>
+
+          <label class="flex items-center gap-2.5 p-3 rounded-xl bg-[#F6F6F2] cursor-pointer">
+            <input id="taxOver85" type="checkbox" class="w-4 h-4 accent-[#0F5C4D]" />
+            <span class="text-xs sm:text-sm text-[#18181B]">
+              전용면적 <strong>85㎡ 초과</strong> (국민주택규모 초과)
+              <span class="text-[#71717A] block text-[11px]">초과 시 농어촌특별세 0.2% 부과 (기본세율 기준)</span>
+            </span>
+          </label>
+        </div>
+
+        <div class="lg:col-span-5 surface-card p-5 sm:p-6 space-y-5">
+          <div>
+            <p class="text-xs font-semibold text-[#71717A]">총 납부 예상 세액</p>
+            <div id="taxTotal" class="text-3xl sm:text-4xl font-bold text-[#0F5C4D] mt-1 tabular">0원</div>
+            <p id="taxEffectiveRate" class="text-xs text-[#52525B] mt-1.5 tabular"></p>
+          </div>
+          <div class="space-y-2.5 text-sm border-t border-[#EFEFEA] pt-4">
+            <div class="flex justify-between">
+              <span class="text-[#52525B]">취득세 (<span id="taxBaseRateLabel">0%</span>)</span>
+              <span id="taxBaseAmt" class="font-semibold tabular">-</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[#52525B]">지방교육세</span>
+              <span id="taxEduAmt" class="font-semibold tabular">-</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[#52525B]">농어촌특별세</span>
+              <span id="taxRuralAmt" class="font-semibold tabular">-</span>
+            </div>
+          </div>
+          <div class="p-3 rounded-xl bg-[#F6F6F2] text-[11px] text-[#71717A] leading-relaxed">
+            지방세법 제11조 유상취득 기준(6억 이하 1%, 6~9억 누진 공식, 9억 초과 3%). 신고·납부 기한은 취득일(잔금일)로부터 60일 이내입니다.
+          </div>
+        </div>
+      </div>
+
+      <!-- Calc 3: Brokerage Fee -->
+      <div id="calc-fee" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div class="lg:col-span-7 surface-card p-5 sm:p-6 space-y-5">
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-fee-type="sale" class="filter-chip active text-xs font-medium px-3.5 py-2 rounded-full">매매</button>
+            <button type="button" data-fee-type="jeonse" class="filter-chip text-xs font-medium px-3.5 py-2 rounded-full">전세</button>
+            <button type="button" data-fee-type="rent" class="filter-chip text-xs font-medium px-3.5 py-2 rounded-full">월세</button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label id="feePrimaryLabel" for="feePrimaryAmt" class="block text-xs font-semibold text-[#52525B] mb-1.5">거래금액 (만원)</label>
+              <input id="feePrimaryAmt" type="number" min="0" step="100" value="60000"
+                class="w-full text-sm border border-[#E4E4DF] rounded-lg px-3 py-2.5 bg-white tabular" />
+              <p id="feePrimaryKorean" class="text-[11px] text-[#71717A] mt-1 tabular">6억 원</p>
+            </div>
+            <div id="feeRentWrap" class="hidden">
+              <label for="feeMonthlyRent" class="block text-xs font-semibold text-[#52525B] mb-1.5">월세 (만원)</label>
+              <input id="feeMonthlyRent" type="number" min="0" step="5" value="100"
+                class="w-full text-sm border border-[#E4E4DF] rounded-lg px-3 py-2.5 bg-white tabular" />
+            </div>
+          </div>
+
+          <label class="flex items-center gap-2.5 p-3 rounded-xl bg-[#F6F6F2] cursor-pointer">
+            <input id="feeVatToggle" type="checkbox" class="w-4 h-4 accent-[#0F5C4D]" />
+            <span class="text-xs sm:text-sm text-[#18181B]">
+              부가가치세(10%) 포함 금액으로 보기
+              <span class="text-[#71717A] block text-[11px]">일반과세자 부동산 중개업소 기준</span>
+            </span>
+          </label>
+        </div>
+
+        <div class="lg:col-span-5 surface-card p-5 sm:p-6 space-y-5">
+          <div>
+            <p class="text-xs font-semibold text-[#71717A]">법정 중개보수 상한액</p>
+            <div id="feeTotalAmt" class="text-3xl sm:text-4xl font-bold text-[#0F5C4D] mt-1 tabular">0원</div>
+            <p id="feeConvertedInfo" class="text-xs text-[#52525B] mt-1.5 tabular"></p>
+          </div>
+          <div class="space-y-2.5 text-sm border-t border-[#EFEFEA] pt-4">
+            <div class="flex justify-between">
+              <span class="text-[#52525B]">적용 상한 요율</span>
+              <span id="feeRateLabel" class="font-semibold tabular">-</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[#52525B]">한도액 적용 여부</span>
+              <span id="feeCapInfo" class="font-semibold tabular">-</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[#52525B]">부가세 (10%)</span>
+              <span id="feeVatAmt" class="font-semibold tabular">-</span>
+            </div>
+          </div>
+          <div class="p-3 rounded-xl bg-[#F6F6F2] text-[11px] text-[#71717A] leading-relaxed">
+            2026년 주택 중개보수 상한요율 기준입니다. 실제 보수는 상한요율 이내에서 중개사와 협의하여 결정합니다.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: 관심단지·임장메모 ==================== -->
+    <section id="tab-saved" class="hidden space-y-5 animate-fade-up">
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-wider text-[#0F5C4D] mb-1">내 브라우저에 자동 저장</p>
+        <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">관심단지 & 임장 체크리스트</h2>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Bookmarked listings -->
+        <div class="lg:col-span-6 surface-card p-5 sm:p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-[#18181B]">저장한 실거래 단지</h3>
+            <span id="savedListCount" class="text-xs font-medium text-[#71717A] tabular">0건</span>
+          </div>
+          <div id="savedListContainer" class="space-y-3"></div>
+        </div>
+
+        <!-- Checklist & Field notes -->
+        <div class="lg:col-span-6 space-y-5">
+          <div class="surface-card p-5 sm:p-6 space-y-4">
+            <h3 class="text-base font-bold text-[#18181B]">임장 체크리스트</h3>
+            <form id="checkForm" class="flex gap-2">
+              <label for="checkInput" class="sr-only">체크리스트 항목 추가</label>
+              <input id="checkInput" type="text" placeholder="예: 일조량·층간소음·역 도보 시간 확인"
+                class="flex-1 text-sm border border-[#E4E4DF] rounded-lg px-3 py-2 bg-[#F6F6F2]/60 focus:bg-white" />
+              <button type="submit" class="btn-primary text-sm font-medium px-4 py-2 rounded-lg whitespace-nowrap">추가</button>
+            </form>
+            <ul id="checkListContainer" class="space-y-2"></ul>
+          </div>
+
+          <div class="surface-card p-5 sm:p-6 space-y-3">
+            <div class="flex items-center justify-between">
+              <label for="freeMemoArea" class="text-base font-bold text-[#18181B]">자유 임장 메모</label>
+              <span id="memoSavedStatus" class="text-[11px] text-[#0F5C4D] font-medium"></span>
+            </div>
+            <textarea id="freeMemoArea" rows="4" placeholder="부동산 중개사 연락처, 학군, 관리비, 주차 대수 등 메모를 자유롭게 적어두세요."
+              class="w-full text-sm border border-[#E4E4DF] rounded-lg p-3 bg-[#F6F6F2]/60 focus:bg-white resize-y"></textarea>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-[#E4E4DF] bg-[#FFFFFF]/60 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#71717A]">
+      <span>데이터 출처: KB부동산 데이터허브(2026.12.14), 당근부동산, 집품, 부동산114, 지방세법 제11조</span>
+      <span>시뮬레이션 결과는 참고용이며 실제 계약·세액·대출과 다를 수 있습니다.</span>
+    </div>
+  </footer>
+
+  <!-- Detail Modal -->
+  <div id="detailModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="surface-card w-full max-w-md p-6 space-y-4 animate-fade-up shadow-xl">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div id="modalBadges" class="flex items-center gap-1.5 mb-1.5"></div>
+          <h3 id="modalTitle" class="text-xl font-bold text-[#18181B]"></h3>
+          <p id="modalSubtitle" class="text-xs text-[#71717A] mt-0.5"></p>
+        </div>
+        <button type="button" id="closeModalBtn" aria-label="닫기" class="p-1.5 rounded-lg hover:bg-[#EFEFEA] text-[#52525B]">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="modalBody" class="space-y-2.5 text-sm border-t border-[#EFEFEA] pt-4"></div>
+      <div class="flex items-center gap-2 pt-2">
+        <button type="button" id="modalBookmarkBtn" class="btn-primary flex-1 text-sm font-medium py-2.5 rounded-lg flex items-center justify-center gap-1.5"></button>
+        <button type="button" id="modalToCalcBtn" class="px-4 py-2.5 rounded-lg border border-[#E4E4DF] text-sm font-medium text-[#18181B] hover:border-[#0F5C4D] hover:text-[#0F5C4D] transition-colors">
+          세금·대출 계산
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-[#18181B] text-white text-xs font-medium shadow-lg opacity-0 pointer-events-none transition-opacity duration-200"></div>
+
+  <script>
+    // ==================== GROUNDED DATA (2026.12) ====================
+    const KB_STATS = {
+      seoul: { saleAvg: 16.40, jeonseAvg: 7.40, jeonseRatio: 50.4, saleIndex: 110.1, saleOutlook: 97.0, jeonseOutlook: 121.3, pir: 10.7 },
+      national: { saleAvg: 6.00, jeonseAvg: 3.43, jeonseRatio: 69.0, saleIndex: 104.0, jeonseIndex: 104.9, saleOutlook: 99.7, jeonseOutlook: 116.4 }
+    };
+
+    const TOP_RANK_DATA = [
+      { rank: 1, name: "포레나노원1단지", dong: "상계동", year: "2020년", size: "45평", price: 185000, priceText: "18억 5,000만" },
+      { rank: 2, name: "동진신안", dong: "중계동", year: "1993년", size: "47평", price: 160000, priceText: "16억" },
+      { rank: 3, name: "롯데우성", dong: "중계동", year: "1993년", size: "41평", price: 152000, priceText: "15억 2,000만" },
+      { rank: 4, name: "대림벽산", dong: "중계동", year: "1993년", size: "50평", price: 150000, priceText: "15억" },
+      { rank: 5, name: "라이프청구신동아", dong: "중계동", year: "1993년", size: "42평", price: 149000, priceText: "14억 9,000만" },
+      { rank: 6, name: "청구3차", dong: "중계동", year: "1996년", size: "31평", price: 146000, priceText: "14억 6,000만" },
+      { rank: 7, name: "현대·우성", dong: "하계동", year: "1988년", size: "41평", price: 145000, priceText: "14억 5,000만" },
+      { rank: 8, name: "태릉해링턴플레이스", dong: "공릉동", year: "2022년", size: "33평", price: 144500, priceText: "14억 4,500만" },
+      { rank: 9, name: "한진한화그랑빌", dong: "월계동", year: "2002년", size: "41평", price: 140000, priceText: "14억" },
+      { rank: 10, name: "건영3차", dong: "중계동", year: "1995년", size: "32평", price: 139000, priceText: "13억 9,000만" }
+    ];
+
+    const LISTINGS_DATA = [
+      { id: "nw-1", name: "중계주공5단지", dong: "중계동", type: "매매", price: 91700, size: "58㎡ (24평)", floor: "2층", date: "2026-11-23", badge: "신고가", note: "4개월 만에 신고가 · 직전 최고가 대비 +2%(1,700만)", meta: "34년차 · 2,328세대" },
+      { id: "nw-2", name: "중계주공5단지", dong: "중계동", type: "전세", price: 70000, size: "58㎡ (24평)", floor: "-", date: "2026-12-12", badge: "", note: "같은 날 6억 8,000만 전세 계약 병행", meta: "34년차 · 2,328세대" },
+      { id: "nw-3", name: "중계그린", dong: "중계동", type: "매매", price: 74800, size: "-", floor: "-", date: "2026-11-30", badge: "", note: "직전 최고가 대비 -0.3%(200만)", meta: "36년차 · 3,481세대" },
+      { id: "nw-4", name: "중계그린", dong: "중계동", type: "전세", price: 29400, size: "-", floor: "-", date: "2026-12-17", badge: "", note: "최근 12월 중순 전세 실거래", meta: "36년차 · 3,481세대" },
+      { id: "nw-5", name: "상계주공10단지", dong: "상계동", type: "매매", price: 60000, size: "23평", floor: "10층", date: "2026-12-16", badge: "", note: "12월 중순 상계동 매매 계약", meta: "상계동" },
+      { id: "nw-6", name: "상계주공9단지", dong: "상계동", type: "매매", price: 65800, size: "49㎡", floor: "10층", date: "2026-11-20", badge: "", note: "대단지 실거주 수요 꾸준", meta: "38년차 · 2,830세대" },
+      { id: "nw-7", name: "상계주공2단지", dong: "상계동", type: "매매", price: 57000, size: "17평", floor: "13층", date: "2026-12-12", badge: "", note: "소형 평형 매매 거래", meta: "상계동" },
+      { id: "nw-8", name: "보람아파트", dong: "상계동", type: "매매", price: 58500, size: "44㎡ (18평)", floor: "5층", date: "2026-11-24", badge: "", note: "직전 최고가 대비 -5%(3,300만)", meta: "38년차 · 3,315세대" },
+      { id: "nw-9", name: "임성아파트", dong: "공릉동", type: "매매", price: 53000, size: "24평", floor: "5층", date: "2026-12-12", badge: "신고가", note: "5년 9개월 만에 신고가 갱신", meta: "29년차 · 68세대" },
+      { id: "nw-10", name: "극동·건영·벽산", dong: "하계동", type: "매매", price: 88000, size: "25평", floor: "5층", date: "2026-12-10", badge: "신고가", note: "하계동 신고가 거래", meta: "하계동" },
+      { id: "nw-11", name: "극동·건영·벽산", dong: "하계동", type: "매매", price: 73000, size: "19평", floor: "13층", date: "2026-12-10", badge: "", note: "19평 고층 매매 거래", meta: "하계동" },
+      { id: "nw-12", name: "두산아파트", dong: "상계동", type: "매매", price: 60000, size: "27평", floor: "10층", date: "2026-12-10", badge: "", note: "상계동 중형 평형 거래", meta: "상계동" },
+      { id: "nw-13", name: "초안1단지", dong: "월계동", type: "매매", price: 24000, size: "16평", floor: "12층", date: "2026-12-11", badge: "", note: "월계동 소형 평형 거래", meta: "월계동" },
+      { id: "nw-14", name: "청구아파트", dong: "하계동", type: "매매", price: 38000, size: "8평", floor: "7층", date: "2026-12-10", badge: "", note: "하계동 초소형 거래", meta: "하계동" },
+      { id: "nw-15", name: "중계무지개", dong: "중계동", type: "전세", price: 22500, size: "-", floor: "-", date: "2026-12-17", badge: "", note: "전일 2억 3,000만 전세 계약", meta: "중계동" },
+      { id: "nw-16", name: "중계주공4단지", dong: "중계동", type: "전세", price: 26000, size: "-", floor: "-", date: "2026-12-16", badge: "", note: "12월 중순 전세 계약", meta: "중계동" },
+      { id: "nw-17", name: "건영3차", dong: "중계동", type: "전세", price: 68500, size: "32평", floor: "-", date: "2026-12-14", badge: "", note: "중계동 학군지 인기 단지", meta: "1995년 준공" },
+      { id: "nw-18", name: "중계우성3차", dong: "중계동", type: "전세", price: 71000, size: "-", floor: "-", date: "2026-12-14", badge: "", note: "12월 중순 전세 계약", meta: "중계동" }
+    ];
+
+    // Verified coordinates (findlatlng.org)
+    const LANDMARKS = [
+      { name: "노원구청", lat: 37.6542, lng: 127.0568, desc: "서울특별시 노원구 중심 좌표" },
+      { name: "노원역 (4·7호선)", lat: 37.6564, lng: 127.0635, desc: "노원구 핵심 환승 거점" }
+    ];
+
+    // ==================== STATE ====================
+    const STORAGE_KEY = "nowon_realestate_hub_v1";
+    let state = {
+      activeTab: "overview",
+      dealFilter: "전체",
+      dongFilter: "전체",
+      searchQuery: "",
+      sortBy: "dateDesc",
+      topRankDong: "전체",
+      feeType: "sale",
+      bookmarks: [],
+      checklist: [
+        { id: "c1", text: "지하철역 도보 소요시간 실측", done: false },
+        { id: "c2", text: "단지 내 주차 대수 및 이중주차 여부 확인", done: false },
+        { id: "c3", text: "저녁 시간대 일조·소음 및 주변 상권 점검", done: false }
+      ],
+      memo: ""
+    };
+
+    let mapInstance = null;
+    let activeModalItem = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.bookmarks)) state.bookmarks = parsed.bookmarks;
+        if (Array.isArray(parsed.checklist)) state.checklist = parsed.checklist;
+        if (typeof parsed.memo === "string") state.memo = parsed.memo;
+      } catch (e) {
+        // Ignore storage errors inside restricted contexts
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          bookmarks: state.bookmarks,
+          checklist: state.checklist,
+          memo: state.memo
+        }));
+      } catch (e) {
+        // Ignore storage errors
+      }
+    }
+
+    // ==================== FORMATTERS ====================
+    function formatManwon(manwon) {
+      if (!Number.isFinite(manwon) || manwon <= 0) return "0원";
+      const rounded = Math.round(manwon);
+      const eok = Math.floor(rounded / 10000);
+      const rest = rounded % 10000;
+      if (eok > 0 && rest > 0) return `${eok}억 ${rest.toLocaleString("ko-KR")}만 원`;
+      if (eok > 0) return `${eok}억 원`;
+      return `${rest.toLocaleString("ko-KR")}만 원`;
+    }
+
+    function formatWon(won) {
+      if (!Number.isFinite(won) || won <= 0) return "0원";
+      return `${Math.round(won).toLocaleString("ko-KR")}원`;
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("opacity-0");
+      el.classList.add("opacity-100");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.remove("opacity-100");
+        el.classList.add("opacity-0");
+      }, 2200);
+    }
+
+    // ==================== TAB NAVIGATION ====================
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      document.querySelectorAll("main > section").forEach(sec => {
+        sec.classList.toggle("hidden", sec.id !== `tab-${tabName}`);
+      });
+      document.querySelectorAll(".nav-tab").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.tab === tabName);
+      });
+      if (tabName === "listings") {
+        setTimeout(() => {
+          initMap();
+          if (mapInstance) mapInstance.invalidateSize();
+        }, 60);
+      }
+      if (tabName === "explore3d") {
+        setTimeout(() => {
+          initExplore3D();
+          resizeExplore3D();
+          startExplore3DLoop();
+        }, 60);
+      } else {
+        stopExplore3DLoop();
+      }
+      if (tabName === "saved") {
+        renderSaved();
+      }
+    }
+
+    // ==================== CHARTS ====================
+    function initCharts() {
+      const priceCtx = document.getElementById("priceCompareChart");
+      if (priceCtx && window.Chart) {
+        new Chart(priceCtx, {
+          type: "bar",
+          data: {
+            labels: ["평균 매매가격", "평균 전세가격"],
+            datasets: [
+              {
+                label: "서울",
+                data: [KB_STATS.seoul.saleAvg, KB_STATS.seoul.jeonseAvg],
+                backgroundColor: "#0F5C4D",
+                borderRadius: 8,
+                barPercentage: 0.65
+              },
+              {
+                label: "전국",
+                data: [KB_STATS.national.saleAvg, KB_STATS.national.jeonseAvg],
+                backgroundColor: "#C5D4CF",
+                borderRadius: 8,
+                barPercentage: 0.65
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { position: "bottom", labels: { boxWidth: 12, usePointStyle: true, padding: 16 } },
+              tooltip: {
+                callbacks: { label: (ctx) => `${ctx.dataset.label}: ${ctx.raw.toFixed(2)}억 원` }
+              }
+            },
+            scales: {
+              y: {
+                beginAtZero: true,
+                grid: { color: "#EFEFEA" },
+                ticks: { callback: (v) => `${v}억` }
+              },
+              x: { grid: { display: false } }
+            }
+          }
+        });
+      }
+
+      const sentCtx = document.getElementById("sentimentChart");
+      if (sentCtx && window.Chart) {
+        new Chart(sentCtx, {
+          type: "bar",
+          data: {
+            labels: ["매매지수(주간)", "매매전망(11월)", "전세전망(11월)"],
+            datasets: [
+              {
+                label: "서울",
+                data: [KB_STATS.seoul.saleIndex, KB_STATS.seoul.saleOutlook, KB_STATS.seoul.jeonseOutlook],
+                backgroundColor: "#0F5C4D",
+                borderRadius: 8,
+                barPercentage: 0.68
+              },
+              {
+                label: "전국",
+                data: [KB_STATS.national.saleIndex, KB_STATS.national.saleOutlook, KB_STATS.national.jeonseOutlook],
+                backgroundColor: "#D6D6CE",
+                borderRadius: 8,
+                barPercentage: 0.68
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { position: "bottom", labels: { boxWidth: 12, usePointStyle: true, padding: 16 } }
+            },
+            scales: {
+              y: {
+                min: 80,
+                max: 130,
+                grid: { color: "#EFEFEA" }
+              },
+              x: { grid: { display: false } }
+            }
+          }
+        });
+      }
+    }
+
+    // ==================== TOP RANK TABLE ====================
+    function renderTopRank() {
+      const tbody = document.getElementById("topRankTableBody");
+      const filtered = state.topRankDong === "전체"
+        ? TOP_RANK_DATA
+        : TOP_RANK_DATA.filter(r => r.dong === state.topRankDong);
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-xs text-[#71717A]">선택한 동의 TOP 10 단지가 없습니다.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(r => `
+        <tr class="hover:bg-[#F6F6F2]/70 transition-colors">
+          <td class="py-3 pr-3 tabular">
+            <span class="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold ${r.rank <= 3 ? "bg-[#0F5C4D] text-white" : "bg-[#EFEFEA] text-[#52525B]"}">${r.rank}</span>
+          </td>
+          <td class="py-3 pr-3 font-semibold text-[#18181B]">${r.name}</td>
+          <td class="py-3 pr-3 text-[#52525B]">${r.dong}</td>
+          <td class="py-3 pr-3 text-[#52525B] tabular">${r.year}</td>
+          <td class="py-3 pr-3 text-[#52525B] tabular">${r.size}</td>
+          <td class="py-3 text-right font-bold text-[#18181B] tabular">${r.priceText}</td>
+        </tr>
+      `).join("");
+    }
+
+    // ==================== LISTINGS ====================
+    function getFilteredListings() {
+      const q = state.searchQuery.trim().toLowerCase();
+      const list = LISTINGS_DATA.filter(item => {
+        if (state.dealFilter === "매매" && item.type !== "매매") return false;
+        if (state.dealFilter === "전세" && item.type !== "전세") return false;
+        if (state.dealFilter === "신고가" && item.badge !== "신고가") return false;
+        if (state.dongFilter !== "전체" && item.dong !== state.dongFilter) return false;
+        if (q && !(`${item.name} ${item.dong} ${item.meta}`.toLowerCase().includes(q))) return false;
+        return true;
+      });
+      list.sort((a, b) => {
+        if (state.sortBy === "priceDesc") return b.price - a.price;
+        if (state.sortBy === "priceAsc") return a.price - b.price;
+        return b.date.localeCompare(a.date);
+      });
+      return list;
+    }
+
+    function updateSavedBadges() {
+      const count = state.bookmarks.length;
+      ["savedBadgeDesktop", "savedBadgeMobile"].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = String(count);
+        el.classList.toggle("hidden", count === 0);
+      });
+    }
+
+    function toggleBookmark(id) {
+      const idx = state.bookmarks.indexOf(id);
+      if (idx >= 0) {
+        state.bookmarks.splice(idx, 1);
+        showToast("관심단지에서 해제했습니다.");
+      } else {
+        state.bookmarks.push(id);
+        showToast("관심단지에 저장했습니다.");
+      }
+      saveState();
+      updateSavedBadges();
+      renderListings();
+      if (state.activeTab === "saved") renderSaved();
+      if (activeModalItem && activeModalItem.id === id) updateModalBookmarkBtn(id);
+    }
+
+    function renderListings() {
+      const container = document.getElementById("listingsContainer");
+      const items = getFilteredListings();
+      document.getElementById("listingCountText").textContent = `총 ${items.length}건`;
+
+      if (items.length === 0) {
+        container.innerHTML = `
+          <div class="surface-card p-10 text-center space-y-2">
+            <p class="text-sm font-semibold text-[#18181B]">조건에 맞는 실거래 내역이 없습니다.</p>
+            <p class="text-xs text-[#71717A]">검색어나 필터 조건을 조정해 보세요.</p>
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = items.map(item => {
+        const isSaved = state.bookmarks.includes(item.id);
+        const typeStyle = item.type === "매매"
+          ? "bg-[#E8F2EF] text-[#0F5C4D]"
+          : "bg-[#EFEFEA] text-[#3F3F46]";
+        return `
+          <article class="surface-card p-4 sm:p-5 hover:border-[#0F5C4D]/50 transition-colors cursor-pointer listing-card" data-id="${item.id}">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5 mb-1.5">
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${typeStyle}">${item.type}</span>
+                  ${item.badge === "신고가" ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#FFF0E8] text-[#C2410C]">신고가</span>` : ""}
+                  <span class="text-[11px] text-[#71717A]">${item.dong}</span>
+                </div>
+                <h3 class="text-base font-bold text-[#18181B] truncate">${item.name}</h3>
+                <p class="text-xs text-[#52525B] mt-1 tabular">
+                  ${item.size !== "-" ? item.size : "평형 미표기"}${item.floor !== "-" ? " · " + item.floor : ""} · ${item.date} 계약
+                </p>
+              </div>
+              <div class="text-right shrink-0 flex flex-col items-end gap-2">
+                <div class="text-lg font-bold text-[#18181B] tabular">${formatManwon(item.price)}</div>
+                <button type="button" class="bookmark-btn p-1.5 rounded-lg border ${isSaved ? "border-[#0F5C4D] bg-[#E8F2EF] text-[#0F5C4D]" : "border-[#E4E4DF] text-[#71717A] hover:text-[#0F5C4D]"} transition-colors"
+                  data-bookmark-id="${item.id}" aria-label="${item.name} 관심 저장">
+                  <i data-lucide="bookmark" class="w-4 h-4 ${isSaved ? "fill-current" : ""}"></i>
+                </button>
+              </div>
+            </div>
+            <p class="mt-2.5 pt-2.5 border-t border-[#EFEFEA] text-xs text-[#71717A] flex items-center justify-between gap-2">
+              <span class="truncate">${item.note}</span>
+              <span class="shrink-0 text-[#52525B]">${item.meta}</span>
+            </p>
+          </article>`;
+      }).join("");
+
+      if (window.lucide) lucide.createIcons();
+
+      container.querySelectorAll(".listing-card").forEach(card => {
+        card.addEventListener("click", (e) => {
+          if (e.target.closest(".bookmark-btn")) return;
+          const id = card.dataset.id;
+          const found = LISTINGS_DATA.find(x => x.id === id);
+          if (found) openModal(found);
+        });
+      });
+
+      container.querySelectorAll(".bookmark-btn").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          toggleBookmark(btn.dataset.bookmarkId);
+        });
+      });
+    }
+
+    // ==================== MAP (Leaflet + Esri World Street Map) ====================
+    function initMap() {
+      if (mapInstance || !window.L) return;
+      const el = document.getElementById("nowonMap");
+      if (!el) return;
+      mapInstance = L.map(el).setView([37.6548, 127.0600], 14);
+      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+        attribution: "Tiles &copy; Esri",
+        maxZoom: 18
+      }).addTo(mapInstance);
+
+      LANDMARKS.forEach(lm => {
+        const marker = L.circleMarker([lm.lat, lm.lng], {
+          radius: 9,
+          fillColor: "#0F5C4D",
+          color: "#FFFFFF",
+          weight: 2.5,
+          opacity: 1,
+          fillOpacity: 0.92
+        }).addTo(mapInstance);
+        marker.bindPopup(`<div style="font-size:12px;"><strong>${lm.name}</strong><br/><span style="color:#52525B;">${lm.desc}</span></div>`);
+      });
+    }
+
+    // ==================== MODAL ====================
+    function updateModalBookmarkBtn(id) {
+      const isSaved = state.bookmarks.includes(id);
+      const btn = document.getElementById("modalBookmarkBtn");
+      btn.textContent = isSaved ? "관심단지 저장됨 (해제)" : "관심단지 저장하기";
+    }
+
+    function openModal(item) {
+      activeModalItem = item;
+      document.getElementById("modalTitle").textContent = item.name;
+      document.getElementById("modalSubtitle").textContent = `${item.dong} · ${item.meta}`;
+      document.getElementById("modalBadges").innerHTML = `
+        <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${item.type === "매매" ? "bg-[#E8F2EF] text-[#0F5C4D]" : "bg-[#EFEFEA] text-[#3F3F46]"}">${item.type}</span>
+        ${item.badge === "신고가" ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#FFF0E8] text-[#C2410C]">신고가</span>` : ""}
+      `;
+      document.getElementById("modalBody").innerHTML = `
+        <div class="flex justify-between"><span class="text-[#52525B]">실거래 가격</span><span class="font-bold text-[#18181B] tabular">${formatManwon(item.price)}</span></div>
+        <div class="flex justify-between"><span class="text-[#52525B]">전용/평형</span><span class="font-medium tabular">${item.size}</span></div>
+        <div class="flex justify-between"><span class="text-[#52525B]">층수</span><span class="font-medium tabular">${item.floor}</span></div>
+        <div class="flex justify-between"><span class="text-[#52525B]">계약일</span><span class="font-medium tabular">${item.date}</span></div>
+        <div class="p-3 rounded-lg bg-[#F6F6F2] text-xs text-[#52525B] leading-relaxed">${item.note}</div>
+      `;
+      updateModalBookmarkBtn(item.id);
+      document.getElementById("detailModal").classList.remove("hidden");
+    }
+
+    function closeModal() {
+      document.getElementById("detailModal").classList.add("hidden");
+      activeModalItem = null;
+    }
+
+    // ==================== CALCULATORS ====================
+    function calcLoan() {
+      const region = document.getElementById("loanRegion").value;
+      const buyer = document.getElementById("loanBuyer").value;
+      const priceEok = parseFloat(document.getElementById("loanPrice").value) || 0;
+      const incomeMan = parseFloat(document.getElementById("loanIncome").value) || 0;
+      const ratePct = Math.max(0.1, parseFloat(document.getElementById("loanRate").value) || 4.5);
+      const years = parseInt(document.getElementById("loanYears").value, 10) || 30;
+      const existingMan = Math.max(0, parseFloat(document.getElementById("loanExisting").value) || 0);
+      const useStress = document.getElementById("loanStressToggle").checked;
+
+      document.getElementById("loanPriceLabel").textContent = `${priceEok.toFixed(1)}억 원`;
+      document.getElementById("loanIncomeLabel").textContent = `${incomeMan.toLocaleString("ko-KR")}만 원`;
+
+      const priceMan = priceEok * 10000;
+
+      // 1. LTV limit
+      let ltvMan = 0;
+      if (region === "nonreg") {
+        if (buyer === "first") ltvMan = Math.min(priceMan * 0.8, 60000);
+        else ltvMan = priceMan * 0.7;
+      } else {
+        if (buyer === "first") ltvMan = Math.min(priceMan * 0.7, 60000);
+        else {
+          if (priceEok <= 9) ltvMan = priceMan * 0.5;
+          else ltvMan = 90000 * 0.5 + (priceMan - 90000) * 0.3;
+        }
+      }
+
+      // 2. Regulation cap
+      let capMan = Infinity;
+      if (region === "reg") {
+        if (priceEok > 15) capMan = 0;
+        else if (priceEok > 10) capMan = 60000;
+        else capMan = 40000;
+      }
+
+      // 3. DSR 40% limit
+      const stressAdd = useStress ? 3.0 : 0.0;
+      const dsrRatePct = ratePct + stressAdd;
+      const rDsr = dsrRatePct / 100 / 12;
+      const n = years * 12;
+      const annualAllow = incomeMan * 0.4 - existingMan;
+      let dsrMan = 0;
+      if (annualAllow > 0 && rDsr > 0) {
+        const monthlyAllow = annualAllow / 12;
+        const factor = (1 - Math.pow(1 + rDsr, -n)) / rDsr;
+        dsrMan = monthlyAllow * factor;
+      }
+
+      const finalMan = Math.max(0, Math.min(ltvMan, dsrMan, capMan));
+
+      let binding = "";
+      if (region === "reg" && priceEok > 15) binding = "투기과열지구 15억 초과 주택은 주담대가 제한됩니다.";
+      else if (finalMan === capMan) binding = "규제지역 대출 상한액이 우선 적용됩니다.";
+      else if (finalMan === dsrMan) binding = "DSR 40% 한도가 가장 먼저 적용됩니다.";
+      else binding = "LTV 한도가 적용됩니다.";
+
+      // Actual monthly payment at actual interest rate
+      const rReal = ratePct / 100 / 12;
+      const monthlyPayMan = finalMan > 0
+        ? finalMan * (rReal * Math.pow(1 + rReal, n)) / (Math.pow(1 + rReal, n) - 1)
+        : 0;
+
+      document.getElementById("loanFinalLimit").textContent = formatManwon(finalMan);
+      document.getElementById("loanBindingRule").textContent = binding;
+      document.getElementById("loanLtvLimit").textContent = formatManwon(ltvMan);
+      document.getElementById("loanDsrLimit").textContent = formatManwon(dsrMan);
+      document.getElementById("loanCapLimit").textContent = capMan === Infinity ? "제한 없음" : formatManwon(capMan);
+      document.getElementById("loanMonthlyPay").textContent = `월 ${Math.round(monthlyPayMan).toLocaleString("ko-KR")}만 원`;
+      document.getElementById("loanAppliedRate").textContent = `연 ${dsrRatePct.toFixed(1)}% (실제 ${ratePct.toFixed(1)}%${useStress ? " + 3.0%p" : ""})`;
+    }
+
+    function calcTax() {
+      const priceEok = parseFloat(document.getElementById("taxPrice").value) || 0;
+      const count = parseInt(document.getElementById("taxHouseCount").value, 10) || 1;
+      const region = document.getElementById("taxRegion").value;
+      const over85 = document.getElementById("taxOver85").checked;
+
+      document.getElementById("taxPriceLabel").textContent = `${priceEok.toFixed(1)}억 원`;
+      const priceWon = priceEok * 100000000;
+
+      let isHeavy = false;
+      let baseRate = 0;
+
+      if ((region === "reg" && count === 2) || (region === "nonreg" && count === 3)) {
+        baseRate = 0.08;
+        isHeavy = true;
+      } else if ((region === "reg" && count >= 3) || (region === "nonreg" && count >= 4)) {
+        baseRate = 0.12;
+        isHeavy = true;
+      } else {
+        if (priceEok <= 6) baseRate = 0.01;
+        else if (priceEok > 9) baseRate = 0.03;
+        else {
+          const raw = (priceEok * (2 / 3) - 3) / 100;
+          baseRate = Math.round(raw * 10000) / 10000;
+        }
+      }
+
+      const eduRate = isHeavy ? 0.004 : baseRate * 0.1;
+      const ruralRate = over85 ? (isHeavy ? (baseRate === 0.08 ? 0.006 : 0.01) : 0.002) : 0;
+
+      const baseAmt = priceWon * baseRate;
+      const eduAmt = priceWon * eduRate;
+      const ruralAmt = priceWon * ruralRate;
+      const total = baseAmt + eduAmt + ruralAmt;
+      const effectivePct = (baseRate + eduRate + ruralRate) * 100;
+
+      document.getElementById("taxTotal").textContent = formatWon(total);
+      document.getElementById("taxEffectiveRate").textContent = `합계 실효세율 약 ${effectivePct.toFixed(2)}%${isHeavy ? " (다주택 중과)" : " (기본세율)"}`;
+      document.getElementById("taxBaseRateLabel").textContent = `${(baseRate * 100).toFixed(2)}%`;
+      document.getElementById("taxBaseAmt").textContent = formatWon(baseAmt);
+      document.getElementById("taxEduAmt").textContent = formatWon(eduAmt);
+      document.getElementById("taxRuralAmt").textContent = formatWon(ruralAmt);
+    }
+
+    function calcFee() {
+      const type = state.feeType;
+      const primaryMan = Math.max(0, parseFloat(document.getElementById("feePrimaryAmt").value) || 0);
+      const monthlyMan = Math.max(0, parseFloat(document.getElementById("feeMonthlyRent").value) || 0);
+      const includeVat = document.getElementById("feeVatToggle").checked;
+
+      document.getElementById("feePrimaryKorean").textContent = formatManwon(primaryMan);
+
+      let calcMan = primaryMan;
+      let convertedText = "";
+      if (type === "rent") {
+        let temp = primaryMan + monthlyMan * 100;
+        if (temp < 5000) {
+          temp = primaryMan + monthlyMan * 70;
+          convertedText = `환산보증금(×70 적용): ${formatManwon(temp)}`;
+        } else {
+          convertedText = `환산보증금(×100 적용): ${formatManwon(temp)}`;
+        }
+        calcMan = temp;
+      } else {
+        convertedText = `거래 기준금액: ${formatManwon(calcMan)}`;
+      }
+
+      let rate = 0;
+      let capWon = null;
+      const calcWon = calcMan * 10000;
+
+      if (type === "sale") {
+        if (calcMan < 5000) { rate = 0.006; capWon = 250000; }
+        else if (calcMan < 20000) { rate = 0.005; capWon = 800000; }
+        else if (calcMan < 90000) { rate = 0.004; }
+        else if (calcMan < 120000) { rate = 0.005; }
+        else if (calcMan < 150000) { rate = 0.006; }
+        else { rate = 0.007; }
+      } else {
+        if (calcMan < 5000) { rate = 0.005; capWon = 200000; }
+        else if (calcMan < 10000) { rate = 0.004; capWon = 300000; }
+        else if (calcMan < 60000) { rate = 0.003; }
+        else if (calcMan < 120000) { rate = 0.004; }
+        else if (calcMan < 150000) { rate = 0.005; }
+        else { rate = 0.006; }
+      }
+
+      let feeWon = calcWon * rate;
+      let capApplied = false;
+      if (capWon !== null && feeWon > capWon) {
+        feeWon = capWon;
+        capApplied = true;
+      }
+      const vatWon = feeWon * 0.1;
+      const finalWon = includeVat ? feeWon + vatWon : feeWon;
+
+      document.getElementById("feeTotalAmt").textContent = formatWon(finalWon);
+      document.getElementById("feeConvertedInfo").textContent = convertedText;
+      document.getElementById("feeRateLabel").textContent = `${(rate * 100).toFixed(1)}%`;
+      document.getElementById("feeCapInfo").textContent = capWon === null ? "한도 없음" : (capApplied ? `상한 ${formatWon(capWon)} 적용` : `한도 내 (${formatWon(capWon)})`);
+      document.getElementById("feeVatAmt").textContent = includeVat ? `${formatWon(vatWon)} (포함)` : `${formatWon(vatWon)} (별도)`;
+    }
+
+    // ==================== SAVED TAB ====================
+    function renderSaved() {
+      const container = document.getElementById("savedListContainer");
+      const savedItems = LISTINGS_DATA.filter(x => state.bookmarks.includes(x.id));
+      document.getElementById("savedListCount").textContent = `${savedItems.length}건`;
+
+      if (savedItems.length === 0) {
+        container.innerHTML = `
+          <div class="p-6 rounded-xl bg-[#F6F6F2] text-center space-y-2">
+            <p class="text-sm font-medium text-[#52525B]">아직 저장한 단지가 없습니다.</p>
+            <button type="button" id="goToListingsBtn" class="text-xs font-semibold text-[#0F5C4D] hover:underline">노원구 실거래 탭에서 관심단지 추가하기 →</button>
+          </div>`;
+        const goBtn = document.getElementById("goToListingsBtn");
+        if (goBtn) goBtn.addEventListener("click", () => switchTab("listings"));
+      } else {
+        container.innerHTML = savedItems.map(item => `
+          <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#E4E4DF] bg-white">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#E8F2EF] text-[#0F5C4D]">${item.type}</span>
+                <span class="text-sm font-bold text-[#18181B] truncate">${item.name}</span>
+              </div>
+              <p class="text-xs text-[#71717A] mt-0.5 tabular">${item.dong} · ${formatManwon(item.price)} · ${item.date}</p>
+            </div>
+            <button type="button" data-remove-id="${item.id}" class="remove-bookmark-btn text-xs text-[#71717A] hover:text-[#C2410C] px-2 py-1 rounded">
+              삭제
+            </button>
+          </div>`).join("");
+        container.querySelectorAll(".remove-bookmark-btn").forEach(btn => {
+          btn.addEventListener("click", () => toggleBookmark(btn.dataset.removeId));
+        });
+      }
+
+      // Render Checklist
+      const checkUl = document.getElementById("checkListContainer");
+      checkUl.innerHTML = state.checklist.map(c => `
+        <li class="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#F6F6F2]">
+          <label class="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
+            <input type="checkbox" data-check-id="${c.id}" ${c.done ? "checked" : ""} class="w-4 h-4 accent-[#0F5C4D] shrink-0" />
+            <span class="text-sm ${c.done ? "line-through text-[#71717A]" : "text-[#18181B]"} truncate">${c.text}</span>
+          </label>
+          <button type="button" data-del-check="${c.id}" aria-label="삭제" class="text-[#71717A] hover:text-[#C2410C] p-1">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+          </button>
+        </li>`).join("");
+
+      if (window.lucide) lucide.createIcons();
+
+      checkUl.querySelectorAll("input[type='checkbox']").forEach(cb => {
+        cb.addEventListener("change", () => {
+          const target = state.checklist.find(x => x.id === cb.dataset.checkId);
+          if (target) target.done = cb.checked;
+          saveState();
+          renderSaved();
+        });
+      });
+
+      checkUl.querySelectorAll("[data-del-check]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.checklist = state.checklist.filter(x => x.id !== btn.dataset.delCheck);
+          saveState();
+          renderSaved();
+        });
+      });
+
+      document.getElementById("freeMemoArea").value = state.memo;
+    }
+
+    // ==================== 3D NEIGHBORHOOD EXPLORER (Three.js) ====================
+    // Conceptual spatial layout grouped by Nowon-gu legal dongs (상계·중계·하계·공릉·월계)
+    // Prices are grounded 2026 real transaction / peak data.
+    const SCENE_COMPLEXES = [
+      { id: "nw-1", listingId: "nw-1", name: "중계주공5단지", dong: "중계동", type: "매매", badge: "신고가", price: 91700, size: "58㎡ (24평)", info: "2026-11-23 · 2층", note: "4개월 만에 신고가 · 2,328세대 대단지", x: 10.5, z: -2.0, w: 3.2, d: 2.2, showLabel: true },
+      { id: "nw-3", listingId: "nw-3", name: "중계그린", dong: "중계동", type: "매매", badge: "", price: 74800, size: "3,481세대", info: "2026-11-30 계약", note: "직전 최고가 대비 -0.3% · 36년차", x: 6.2, z: -0.5, w: 3.6, d: 2.4, showLabel: true },
+      { id: "top-2", listingId: null, name: "동진신안", dong: "중계동", type: "최고가", badge: "", price: 160000, size: "47평 (1993년)", info: "노원구 최고가 2위", note: "중계동 대표 대형 평형 단지", x: 13.5, z: -5.8, w: 2.6, d: 2.0, showLabel: false },
+      { id: "nw-17", listingId: "nw-17", name: "건영3차", dong: "중계동", type: "전세", badge: "", price: 68500, size: "32평 (1995년)", info: "2026-12-14 전세", note: "중계동 학군지 인기 단지 (최고가 13.9억)", x: 14.5, z: -1.0, w: 2.8, d: 2.2, showLabel: true },
+      { id: "nw-18", listingId: "nw-18", name: "중계우성3차", dong: "중계동", type: "전세", badge: "", price: 71000, size: "중계동", info: "2026-12-14 전세", note: "중계동 학군지 인근 전세 거래", x: 10.8, z: -6.8, w: 2.4, d: 2.0, showLabel: false },
+      { id: "nw-16", listingId: "nw-16", name: "중계주공4단지", dong: "중계동", type: "전세", badge: "", price: 26000, size: "중계동", info: "2026-12-16 전세", note: "12월 중순 전세 계약", x: 5.5, z: -4.8, w: 2.6, d: 1.9, showLabel: false },
+      { id: "nw-15", listingId: "nw-15", name: "중계무지개", dong: "중계동", type: "전세", badge: "", price: 22500, size: "중계동", info: "2026-12-17 전세", note: "12월 중순 전세 계약", x: 3.5, z: 2.2, w: 2.4, d: 1.8, showLabel: false },
+
+      { id: "top-1", listingId: null, name: "포레나노원1단지", dong: "상계동", type: "최고가", badge: "신고가", price: 185000, size: "45평 (2020년)", info: "노원구 최고가 1위", note: "상계동 대표 신축 랜드마크 단지", x: -4.5, z: -13.5, w: 3.0, d: 2.4, showLabel: true },
+      { id: "nw-5", listingId: "nw-5", name: "상계주공10단지", dong: "상계동", type: "매매", badge: "", price: 60000, size: "23평", info: "2026-12-16 · 10층", note: "12월 중순 상계동 매매 계약", x: -8.5, z: -10.5, w: 3.0, d: 2.0, showLabel: false },
+      { id: "nw-6", listingId: "nw-6", name: "상계주공9단지", dong: "상계동", type: "매매", badge: "", price: 65800, size: "49㎡ · 2,830세대", info: "2026-11-20 · 10층", note: "38년차 대단지 실거주 수요 꾸준", x: -1.5, z: -9.8, w: 3.2, d: 2.1, showLabel: true },
+      { id: "nw-7", listingId: "nw-7", name: "상계주공2단지", dong: "상계동", type: "매매", badge: "", price: 57000, size: "17평", info: "2026-12-12 · 13층", note: "노원역 인근 소형 평형 매매", x: -6.5, z: -6.2, w: 2.6, d: 1.9, showLabel: false },
+      { id: "nw-8", listingId: "nw-8", name: "보람아파트", dong: "상계동", type: "매매", badge: "", price: 58500, size: "44㎡ (18평)", info: "2026-11-24 · 5층", note: "3,315세대 대단지 · 38년차", x: 3.0, z: -11.5, w: 3.4, d: 2.2, showLabel: false },
+      { id: "nw-12", listingId: "nw-12", name: "두산아파트", dong: "상계동", type: "매매", badge: "", price: 60000, size: "27평", info: "2026-12-10 · 10층", note: "상계동 중형 평형 거래", x: 7.5, z: -11.8, w: 2.4, d: 1.9, showLabel: false },
+
+      { id: "nw-10", listingId: "nw-10", name: "극동·건영·벽산", dong: "하계동", type: "매매", badge: "신고가", price: 88000, size: "25평", info: "2026-12-10 · 5층", note: "하계동 신고가 거래 · 대단지", x: 4.5, z: 7.5, w: 3.2, d: 2.3, showLabel: true },
+      { id: "top-7", listingId: null, name: "현대·우성(하계)", dong: "하계동", type: "최고가", badge: "", price: 145000, size: "41평 (1988년)", info: "노원구 최고가 7위", note: "하계동 대표 대단지", x: 9.2, z: 6.5, w: 2.8, d: 2.1, showLabel: false },
+      { id: "nw-14", listingId: "nw-14", name: "청구아파트", dong: "하계동", type: "매매", badge: "", price: 38000, size: "8평", info: "2026-12-10 · 7층", note: "하계동 초소형 거래", x: 0.8, z: 8.8, w: 2.2, d: 1.7, showLabel: false },
+
+      { id: "top-8", listingId: null, name: "태릉해링턴플레이스", dong: "공릉동", type: "최고가", badge: "", price: 144500, size: "33평 (2022년)", info: "노원구 최고가 8위", note: "공릉동 대표 신축 단지", x: 7.2, z: 14.2, w: 2.9, d: 2.2, showLabel: true },
+      { id: "nw-9", listingId: "nw-9", name: "임성아파트", dong: "공릉동", type: "매매", badge: "신고가", price: 53000, size: "24평 · 68세대", info: "2026-12-12 · 5층", note: "5년 9개월 만에 신고가 갱신", x: 2.2, z: 14.8, w: 2.1, d: 1.8, showLabel: false },
+
+      { id: "top-9", listingId: null, name: "한진한화그랑빌", dong: "월계동", type: "최고가", badge: "", price: 140000, size: "41평 (2002년)", info: "노원구 최고가 9위", note: "월계동 대표 3,003세대 대단지", x: -12.8, z: 8.5, w: 3.4, d: 2.3, showLabel: true },
+      { id: "nw-13", listingId: "nw-13", name: "초안1단지", dong: "월계동", type: "매매", badge: "", price: 24000, size: "16평", info: "2026-12-11 · 12층", note: "월계동 소형 평형 실거래", x: -14.5, z: 3.0, w: 2.4, d: 1.8, showLabel: false }
+    ];
+
+    const SCENE_STATIONS = [
+      { name: "노원역 (4·7호선)", x: -2.0, z: -6.2, color: "#0F5C4D" },
+      { name: "노원구청", x: -4.2, z: -4.0, color: "#334155" }
+    ];
+
+    const CAMERA_PRESETS = {
+      overview: { theta: 0.62, phi: 0.92, radius: 44, tx: 0, tz: 0.5 },
+      sanggye: { theta: 0.25, phi: 0.88, radius: 22, tx: -3.5, tz: -9.5 },
+      junggye: { theta: 0.85, phi: 0.86, radius: 21, tx: 10.0, tz: -2.8 },
+      hagye: { theta: 0.52, phi: 0.84, radius: 22, tx: 5.0, tz: 10.2 },
+      wolgye: { theta: -0.58, phi: 0.88, radius: 21, tx: -12.5, tz: 6.2 }
+    };
+
+    const DONG_COLORS = {
+      "상계동": 0x0F5C4D,
+      "중계동": 0x2563EB,
+      "하계동": 0xD97706,
+      "공릉동": 0x7C3AED,
+      "월계동": 0x0D9488
+    };
+
+    let e3d = {
+      initialized: false,
+      running: false,
+      rafId: null,
+      scene: null,
+      camera: null,
+      renderer: null,
+      sunLight: null,
+      hemiLight: null,
+      meshes: [],
+      labelNodes: [],
+      raycaster: null,
+      selectedId: null,
+      mode: "price",
+      autoRotate: false,
+      showLabels: true,
+      isDragging: false,
+      dragMoved: false,
+      lastX: 0,
+      lastY: 0,
+      orbit: { theta: 0.62, phi: 0.92, radius: 44, tx: 0, tz: 0.5 },
+      target: { theta: 0.62, phi: 0.92, radius: 44, tx: 0, tz: 0.5 },
+      nightWindows: []
+    };
+
+    function getBuildingHeight(c) {
+      const ratio = Math.max(0.18, Math.min(1.0, c.price / 185000));
+      return 1.3 + ratio * 7.8;
+    }
+
+    function getBuildingColor(c, mode) {
+      if (mode === "type") {
+        if (c.badge === "신고가") return 0xC2410C;
+        if (c.type === "전세") return 0x64748B;
+        if (c.type === "최고가") return 0xB45309;
+        return 0x0F5C4D;
+      }
+      if (mode === "dong") {
+        return DONG_COLORS[c.dong] || 0x0F5C4D;
+      }
+      if (c.price >= 140000) return 0xC2410C;
+      if (c.price >= 80000) return 0xD97706;
+      if (c.price >= 50000) return 0x0F5C4D;
+      return 0x4B8B7B;
+    }
+
+    function updateLegend3D(mode) {
+      const el = document.getElementById("legend3d");
+      if (!el) return;
+      if (mode === "type") {
+        el.innerHTML = `
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#C2410C]"></span>신고가</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#0F5C4D]"></span>매매</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#64748B]"></span>전세</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#B45309]"></span>최고가 TOP</span>`;
+      } else if (mode === "dong") {
+        el.innerHTML = `
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#0F5C4D]"></span>상계</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#2563EB]"></span>중계</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#D97706]"></span>하계</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#7C3AED]"></span>공릉</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#0D9488]"></span>월계</span>`;
+      } else {
+        el.innerHTML = `
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#C2410C]"></span>14억+</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#D97706]"></span>8~14억</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#0F5C4D]"></span>5~8억</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#4B8B7B]"></span>5억 미만</span>`;
+      }
+    }
+
+    function applySunTime(hour) {
+      const hh = Math.floor(hour);
+      const mm = Math.round((hour - hh) * 60);
+      const label = document.getElementById("sunTimeLabel");
+      if (label) label.textContent = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+      if (!e3d.initialized) return;
+
+      const t = (hour - 6) / 15; // 0 (06:00) .. 1 (21:00)
+      const angle = Math.PI * (0.08 + t * 0.84);
+      const sunX = Math.cos(angle) * 32;
+      const sunY = Math.max(4, Math.sin(angle) * 28);
+      const sunZ = 14 - Math.abs(t - 0.5) * 10;
+      e3d.sunLight.position.set(sunX, sunY, sunZ);
+
+      let skyHex = 0xE7EFEA;
+      let sunColor = 0xFFFBF0;
+      let sunInt = 1.05;
+      let hemiInt = 0.72;
+      let isEvening = false;
+
+      if (hour < 8.5) {
+        skyHex = 0xDCE7F2;
+        sunColor = 0xFFE8CE;
+        sunInt = 0.78;
+      } else if (hour >= 17 && hour < 19) {
+        skyHex = 0xF2DFD3;
+        sunColor = 0xFFB07C;
+        sunInt = 0.85;
+        hemiInt = 0.55;
+      } else if (hour >= 19) {
+        skyHex = 0x1E293B;
+        sunColor = 0x94A3B8;
+        sunInt = 0.35;
+        hemiInt = 0.35;
+        isEvening = true;
+      }
+
+      e3d.scene.background = new THREE.Color(skyHex);
+      e3d.scene.fog = new THREE.Fog(skyHex, 48, 95);
+      e3d.sunLight.color.setHex(sunColor);
+      e3d.sunLight.intensity = sunInt;
+      e3d.hemiLight.intensity = hemiInt;
+
+      e3d.nightWindows.forEach(mat => {
+        mat.emissive.setHex(isEvening ? 0xFDE68A : 0x000000);
+        mat.emissiveIntensity = isEvening ? 0.55 : 0;
+      });
+    }
+
+    function updateBuildingVisuals() {
+      e3d.meshes.forEach(group => {
+        const c = group.userData.complex;
+        const isSel = c.id === e3d.selectedId;
+        const col = getBuildingColor(c, e3d.mode);
+        group.userData.mainMat.color.setHex(col);
+        group.userData.mainMat.emissive.setHex(isSel ? 0x0F5C4D : 0x000000);
+        group.userData.mainMat.emissiveIntensity = isSel ? 0.38 : 0;
+        group.userData.ring.visible = isSel;
+      });
+      updateLegend3D(e3d.mode);
+    }
+
+    function selectComplex3D(c) {
+      e3d.selectedId = c ? c.id : null;
+      updateBuildingVisuals();
+      const badges = document.getElementById("insp3dBadges");
+      const title = document.getElementById("insp3dTitle");
+      const sub = document.getElementById("insp3dSub");
+      const details = document.getElementById("insp3dDetails");
+      const note = document.getElementById("insp3dNote");
+      const calcBtn = document.getElementById("insp3dCalcBtn");
+      const bmBtn = document.getElementById("insp3dBookmarkBtn");
+
+      if (!c) return;
+      badges.innerHTML = `
+        <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${c.type === "매매" ? "bg-[#E8F2EF] text-[#0F5C4D]" : c.type === "전세" ? "bg-[#EFEFEA] text-[#3F3F46]" : "bg-[#FEF3C7] text-[#B45309]"}">${c.type}</span>
+        ${c.badge === "신고가" ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#FFF0E8] text-[#C2410C]">신고가</span>` : ""}
+        <span class="text-[11px] text-[#71717A]">${c.dong}</span>`;
+      title.textContent = c.name;
+      sub.textContent = c.info;
+      details.innerHTML = `
+        <div class="flex justify-between"><span class="text-[#52525B]">${c.type === "최고가" ? "최고가 기록" : "실거래 가격"}</span><span class="font-bold text-[#18181B] tabular">${formatManwon(c.price)}</span></div>
+        <div class="flex justify-between"><span class="text-[#52525B]">평형/규모</span><span class="font-medium tabular">${c.size}</span></div>
+        <div class="flex justify-between"><span class="text-[#52525B]">구역</span><span class="font-medium">${c.dong}</span></div>`;
+      note.textContent = c.note;
+      calcBtn.disabled = false;
+
+      if (c.listingId) {
+        bmBtn.disabled = false;
+        const isSaved = state.bookmarks.includes(c.listingId);
+        bmBtn.textContent = isSaved ? "관심단지 저장됨 (해제)" : "관심단지 저장";
+      } else {
+        bmBtn.disabled = true;
+        bmBtn.textContent = "최고가 참고 단지";
+      }
+
+      // Gently pan toward selected building
+      e3d.target.tx = c.x;
+      e3d.target.tz = c.z;
+    }
+
+    function initExplore3D() {
+      if (e3d.initialized) return;
+      const container = document.getElementById("scene3dContainer");
+      const fallback = document.getElementById("webglFallback");
+      if (!container || !window.THREE) {
+        if (fallback) fallback.classList.remove("hidden");
+        return;
+      }
+
+      try {
+        const w = container.clientWidth || 640;
+        const h = container.clientHeight || 480;
+
+        e3d.scene = new THREE.Scene();
+        e3d.scene.background = new THREE.Color(0xE7EFEA);
+        e3d.scene.fog = new THREE.Fog(0xE7EFEA, 48, 95);
+
+        e3d.camera = new THREE.PerspectiveCamera(40, w / h, 0.5, 180);
+
+        e3d.renderer = new THREE.WebGLRenderer({ antialias: true });
+        e3d.renderer.setSize(w, h);
+        e3d.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        e3d.renderer.shadowMap.enabled = true;
+        e3d.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.innerHTML = "";
+        container.appendChild(e3d.renderer.domElement);
+
+        // Lights
+        e3d.hemiLight = new THREE.HemisphereLight(0xFFFFFF, 0xD8D7CE, 0.72);
+        e3d.scene.add(e3d.hemiLight);
+
+        e3d.sunLight = new THREE.DirectionalLight(0xFFFBF0, 1.05);
+        e3d.sunLight.position.set(16, 26, 12);
+        e3d.sunLight.castShadow = true;
+        e3d.sunLight.shadow.mapSize.width = 1024;
+        e3d.sunLight.shadow.mapSize.height = 1024;
+        e3d.sunLight.shadow.camera.near = 5;
+        e3d.sunLight.shadow.camera.far = 90;
+        const sd = 26;
+        e3d.sunLight.shadow.camera.left = -sd;
+        e3d.sunLight.shadow.camera.right = sd;
+        e3d.sunLight.shadow.camera.top = sd;
+        e3d.sunLight.shadow.camera.bottom = -sd;
+        e3d.scene.add(e3d.sunLight);
+
+        // Ground baseplate
+        const ground = new THREE.Mesh(
+          new THREE.BoxGeometry(46, 0.8, 42),
+          new THREE.MeshStandardMaterial({ color: 0xF1F0EA, roughness: 0.92 })
+        );
+        ground.position.y = -0.4;
+        ground.receiveShadow = true;
+        e3d.scene.add(ground);
+
+        // Subtle grid
+        const grid = new THREE.GridHelper(44, 22, 0xD7D6CE, 0xE5E4DC);
+        grid.position.y = 0.02;
+        e3d.scene.add(grid);
+
+        // Jungnangcheon River ribbon (west-south diagonal)
+        const riverMat = new THREE.MeshStandardMaterial({ color: 0x7DD3FC, roughness: 0.25, metalness: 0.1 });
+        const river = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 40), riverMat);
+        river.position.set(-7.5, 0.04, 1.0);
+        river.rotation.y = 0.16;
+        river.receiveShadow = true;
+        e3d.scene.add(river);
+
+        // Green parks (불암산·수락산·중랑천 수변)
+        const parkMat = new THREE.MeshStandardMaterial({ color: 0xC6DEC9, roughness: 0.9 });
+        const parks = [
+          { x: 18.5, z: -12, w: 7, d: 14 },
+          { x: -17.5, z: -13, w: 8, d: 10 },
+          { x: -3.2, z: 2.5, w: 4.5, d: 6.5 }
+        ];
+        parks.forEach(p => {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(p.w, 0.2, p.d), parkMat);
+          m.position.set(p.x, 0.08, p.z);
+          m.receiveShadow = true;
+          e3d.scene.add(m);
+        });
+
+        // Stylized trees
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7C6354 });
+        const leafMat = new THREE.MeshStandardMaterial({ color: 0x5B926A, roughness: 0.85 });
+        const treeCoords = [
+          [17, -14], [19, -9], [16.5, -7], [19.5, -16],
+          [-16, -15], [-19, -11], [-15.5, -9],
+          [-3.8, 1.0], [-2.5, 4.2], [-4.2, 4.8], [-10.5, -2.5], [-9.2, 6.5]
+        ];
+        treeCoords.forEach(([tx, tz]) => {
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.7, 6), trunkMat);
+          trunk.position.set(tx, 0.35, tz);
+          trunk.castShadow = true;
+          e3d.scene.add(trunk);
+          const crown = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.55, 7), leafMat);
+          crown.position.set(tx, 1.35, tz);
+          crown.castShadow = true;
+          e3d.scene.add(crown);
+        });
+
+        // Subway lines: Line 4 (blue) & Line 7 (olive)
+        const line4 = new THREE.Mesh(
+          new THREE.BoxGeometry(24, 0.16, 0.38),
+          new THREE.MeshBasicMaterial({ color: 0x2563EB })
+        );
+        line4.position.set(-2.0, 0.1, -6.2);
+        line4.rotation.y = 0.08;
+        e3d.scene.add(line4);
+
+        const line7 = new THREE.Mesh(
+          new THREE.BoxGeometry(0.38, 0.16, 30),
+          new THREE.MeshBasicMaterial({ color: 0x65A30D })
+        );
+        line7.position.set(1.5, 0.1, 2.0);
+        line7.rotation.y = -0.22;
+        e3d.scene.add(line7);
+
+        // Station & landmark pins
+        SCENE_STATIONS.forEach(st => {
+          const disc = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.75, 0.75, 0.25, 16),
+            new THREE.MeshStandardMaterial({ color: 0x0F5C4D })
+          );
+          disc.position.set(st.x, 0.14, st.z);
+          e3d.scene.add(disc);
+        });
+
+        // Surrounding neutral low-rise massing context blocks
+        const ctxMat = new THREE.MeshStandardMaterial({ color: 0xE2E1D9, roughness: 0.9 });
+        const ctxBlocks = [
+          [-13, -6, 2.2, 1.2, 2.0], [-11, -13, 2.5, 1.5, 2.0],
+          [16, 4, 2.0, 1.6, 2.4], [14, 11, 2.6, 1.4, 2.2],
+          [-2.5, 14, 2.4, 1.1, 1.8], [-11, 14, 2.8, 1.3, 2.0],
+          [1.5, -3.5, 2.0, 1.0, 1.8], [16, -12, 2.2, 1.2, 1.8]
+        ];
+        ctxBlocks.forEach(([x, z, w, h, d]) => {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), ctxMat);
+          m.position.set(x, h / 2, z);
+          m.castShadow = true;
+          m.receiveShadow = true;
+          e3d.scene.add(m);
+        });
+
+        // Build clickable apartment complex towers
+        e3d.raycaster = new THREE.Raycaster();
+        const labelsLayer = document.getElementById("labels3dLayer");
+        labelsLayer.innerHTML = "";
+        e3d.labelNodes = [];
+        e3d.meshes = [];
+        e3d.nightWindows = [];
+
+        SCENE_COMPLEXES.forEach(c => {
+          const bh = getBuildingHeight(c);
+          const group = new THREE.Group();
+          group.position.set(c.x, 0, c.z);
+
+          const mainMat = new THREE.MeshStandardMaterial({
+            color: getBuildingColor(c, e3d.mode),
+            roughness: 0.55,
+            metalness: 0.05
+          });
+          e3d.nightWindows.push(mainMat);
+
+          // Main tower
+          const body = new THREE.Mesh(new THREE.BoxGeometry(c.w, bh, c.d), mainMat);
+          body.position.y = bh / 2;
+          body.castShadow = true;
+          body.receiveShadow = true;
+          body.userData.complexId = c.id;
+          group.add(body);
+
+          // Roof cap
+          const roof = new THREE.Mesh(
+            new THREE.BoxGeometry(c.w + 0.14, 0.22, c.d + 0.14),
+            new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.7 })
+          );
+          roof.position.y = bh + 0.11;
+          roof.castShadow = true;
+          group.add(roof);
+
+          // Subtle side wing for architectural massing realism
+          const wingH = bh * 0.76;
+          const wing = new THREE.Mesh(new THREE.BoxGeometry(c.w * 0.52, wingH, c.d * 0.75), mainMat);
+          wing.position.set(c.w * 0.34, wingH / 2, -c.d * 0.36);
+          wing.castShadow = true;
+          wing.receiveShadow = true;
+          wing.userData.complexId = c.id;
+          group.add(wing);
+
+          // Selection ring on ground
+          const ring = new THREE.Mesh(
+            new THREE.RingGeometry(Math.max(c.w, c.d) * 0.68, Math.max(c.w, c.d) * 0.84, 32),
+            new THREE.MeshBasicMaterial({ color: 0x0F5C4D, side: THREE.DoubleSide })
+          );
+          ring.rotation.x = -Math.PI / 2;
+          ring.position.y = 0.08;
+          ring.visible = false;
+          group.add(ring);
+
+          group.userData = { complex: c, mainMat, ring, topY: bh + 0.65 };
+          e3d.scene.add(group);
+          e3d.meshes.push(group);
+
+          if (c.showLabel) {
+            const node = document.createElement("div");
+            node.className = "absolute px-2 py-0.5 rounded-md bg-white/92 border border-[#E4E4DF] shadow-sm text-[10px] font-semibold text-[#18181B] whitespace-nowrap -translate-x-1/2 -translate-y-full";
+            node.textContent = `${c.name} ${formatManwon(c.price).replace(" 원", "")}`;
+            labelsLayer.appendChild(node);
+            e3d.labelNodes.push({ el: node, x: c.x, y: bh + 0.9, z: c.z, isStation: false });
+          }
+        });
+
+        SCENE_STATIONS.forEach(st => {
+          const node = document.createElement("div");
+          node.className = "absolute px-2 py-0.5 rounded-full bg-[#0F5C4D] text-white shadow-sm text-[10px] font-semibold whitespace-nowrap -translate-x-1/2 -translate-y-full";
+          node.textContent = st.name;
+          labelsLayer.appendChild(node);
+          e3d.labelNodes.push({ el: node, x: st.x, y: 1.4, z: st.z, isStation: true });
+        });
+
+        // Quick shortcut chips
+        const quick = document.getElementById("quickChips3d");
+        quick.innerHTML = SCENE_COMPLEXES.filter(x => x.showLabel).map(c =>
+          `<button type="button" data-quick-3d="${c.id}" class="filter-chip text-[11px] font-medium px-2.5 py-1 rounded-full whitespace-nowrap">${c.name}</button>`
+        ).join("");
+        quick.querySelectorAll("[data-quick-3d]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const found = SCENE_COMPLEXES.find(x => x.id === btn.dataset.quick3d);
+            if (found) selectComplex3D(found);
+          });
+        });
+
+        // Pointer / Touch / Wheel controls
+        const dom = e3d.renderer.domElement;
+        dom.addEventListener("pointerdown", (ev) => {
+          e3d.isDragging = true;
+          e3d.dragMoved = false;
+          e3d.lastX = ev.clientX;
+          e3d.lastY = ev.clientY;
+        });
+        window.addEventListener("pointermove", (ev) => {
+          if (!e3d.isDragging || state.activeTab !== "explore3d") return;
+          const dx = ev.clientX - e3d.lastX;
+          const dy = ev.clientY - e3d.lastY;
+          if (Math.abs(dx) + Math.abs(dy) > 3) e3d.dragMoved = true;
+          e3d.target.theta -= dx * 0.007;
+          e3d.target.phi = Math.max(0.32, Math.min(1.42, e3d.target.phi - dy * 0.006));
+          e3d.lastX = ev.clientX;
+          e3d.lastY = ev.clientY;
+        });
+        window.addEventListener("pointerup", (ev) => {
+          if (!e3d.isDragging) return;
+          e3d.isDragging = false;
+          if (!e3d.dragMoved && state.activeTab === "explore3d") {
+            const rect = dom.getBoundingClientRect();
+            const nx = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+            const ny = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+            e3d.raycaster.setFromCamera({ x: nx, y: ny }, e3d.camera);
+            const hits = e3d.raycaster.intersectObjects(e3d.meshes, true);
+            for (const hit of hits) {
+              const cid = hit.object.userData && hit.object.userData.complexId;
+              if (cid) {
+                const found = SCENE_COMPLEXES.find(x => x.id === cid);
+                if (found) selectComplex3D(found);
+                break;
+              }
+            }
+          }
+        });
+        dom.addEventListener("wheel", (ev) => {
+          ev.preventDefault();
+          e3d.target.radius = Math.max(14, Math.min(64, e3d.target.radius + ev.deltaY * 0.03));
+        }, { passive: false });
+
+        window.addEventListener("resize", () => {
+          if (state.activeTab === "explore3d") resizeExplore3D();
+        });
+
+        e3d.initialized = true;
+        applySunTime(parseFloat(document.getElementById("sunTimeSlider").value) || 13);
+        // Preselect flagship Junggye 5 complex
+        selectComplex3D(SCENE_COMPLEXES[0]);
+      } catch (err) {
+        if (fallback) fallback.classList.remove("hidden");
+      }
+    }
+
+    function resizeExplore3D() {
+      if (!e3d.initialized) return;
+      const container = document.getElementById("scene3dContainer");
+      if (!container) return;
+      const w = container.clientWidth || 640;
+      const h = container.clientHeight || 480;
+      e3d.camera.aspect = w / h;
+      e3d.camera.updateProjectionMatrix();
+      e3d.renderer.setSize(w, h);
+    }
+
+    function projectLabels3D() {
+      const container = document.getElementById("scene3dContainer");
+      const layer = document.getElementById("labels3dLayer");
+      if (!container || !layer) return;
+      layer.classList.toggle("hidden", !e3d.showLabels);
+      if (!e3d.showLabels) return;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      const v = new THREE.Vector3();
+      e3d.labelNodes.forEach(item => {
+        v.set(item.x, item.y, item.z).project(e3d.camera);
+        if (v.z > 1 || v.x < -1.1 || v.x > 1.1 || v.y < -1.1 || v.y > 1.1) {
+          item.el.style.opacity = "0";
+          return;
+        }
+        const px = (v.x * 0.5 + 0.5) * w;
+        const py = (-v.y * 0.5 + 0.5) * h;
+        item.el.style.opacity = "1";
+        item.el.style.left = `${px}px`;
+        item.el.style.top = `${py}px`;
+      });
+    }
+
+    function startExplore3DLoop() {
+      if (e3d.running || !e3d.initialized) return;
+      e3d.running = true;
+      const tick = () => {
+        if (!e3d.running) return;
+        e3d.rafId = requestAnimationFrame(tick);
+        if (e3d.autoRotate && !e3d.isDragging) e3d.target.theta += 0.0025;
+        e3d.orbit.theta += (e3d.target.theta - e3d.orbit.theta) * 0.08;
+        e3d.orbit.phi += (e3d.target.phi - e3d.orbit.phi) * 0.08;
+        e3d.orbit.radius += (e3d.target.radius - e3d.orbit.radius) * 0.08;
+        e3d.orbit.tx += (e3d.target.tx - e3d.orbit.tx) * 0.08;
+        e3d.orbit.tz += (e3d.target.tz - e3d.orbit.tz) * 0.08;
+
+        const sinP = Math.sin(e3d.orbit.phi);
+        e3d.camera.position.set(
+          e3d.orbit.tx + e3d.orbit.radius * sinP * Math.sin(e3d.orbit.theta),
+          e3d.orbit.radius * Math.cos(e3d.orbit.phi),
+          e3d.orbit.tz + e3d.orbit.radius * sinP * Math.cos(e3d.orbit.theta)
+        );
+        e3d.camera.lookAt(e3d.orbit.tx, 1.2, e3d.orbit.tz);
+        e3d.renderer.render(e3d.scene, e3d.camera);
+        projectLabels3D();
+      };
+      tick();
+    }
+
+    function stopExplore3DLoop() {
+      e3d.running = false;
+      if (e3d.rafId) {
+        cancelAnimationFrame(e3d.rafId);
+        e3d.rafId = null;
+      }
+    }
+
+    // ==================== INIT ==================== 
+    document.addEventListener("DOMContentLoaded", () => {
+      loadState();
+      updateSavedBadges();
+      if (window.lucide) lucide.createIcons();
+
+      // Main tabs
+      document.querySelectorAll(".nav-tab").forEach(btn => {
+        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      });
+
+      // Top rank filter
+      document.getElementById("topRankDongFilter").addEventListener("change", (e) => {
+        state.topRankDong = e.target.value;
+        renderTopRank();
+      });
+
+      // Listings controls
+      document.getElementById("listingSearch").addEventListener("input", (e) => {
+        state.searchQuery = e.target.value;
+        renderListings();
+      });
+      document.getElementById("dongSelect").addEventListener("change", (e) => {
+        state.dongFilter = e.target.value;
+        renderListings();
+      });
+      document.getElementById("sortSelect").addEventListener("change", (e) => {
+        state.sortBy = e.target.value;
+        renderListings();
+      });
+      document.querySelectorAll("[data-deal-filter]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.dealFilter = btn.dataset.dealFilter;
+          document.querySelectorAll("[data-deal-filter]").forEach(b => b.classList.toggle("active", b === btn));
+          renderListings();
+        });
+      });
+      document.getElementById("resetMapBtn").addEventListener("click", () => {
+        if (mapInstance) mapInstance.setView([37.6548, 127.0600], 14);
+      });
+
+      // Calculator subtabs
+      document.querySelectorAll(".calc-subtab").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const target = btn.dataset.calcTab;
+          document.querySelectorAll(".calc-subtab").forEach(b => b.classList.toggle("active", b === btn));
+          ["loan", "tax", "fee"].forEach(k => {
+            document.getElementById(`calc-${k}`).classList.toggle("hidden", k !== target);
+          });
+        });
+      });
+
+      // Loan listeners
+      ["loanRegion", "loanBuyer", "loanPrice", "loanIncome", "loanRate", "loanYears", "loanExisting", "loanStressToggle"].forEach(id => {
+        document.getElementById(id).addEventListener("input", calcLoan);
+        document.getElementById(id).addEventListener("change", calcLoan);
+      });
+
+      // Tax listeners
+      ["taxPrice", "taxHouseCount", "taxRegion", "taxOver85"].forEach(id => {
+        document.getElementById(id).addEventListener("input", calcTax);
+        document.getElementById(id).addEventListener("change", calcTax);
+      });
+
+      // Fee listeners
+      document.querySelectorAll("[data-fee-type]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.feeType = btn.dataset.feeType;
+          document.querySelectorAll("[data-fee-type]").forEach(b => b.classList.toggle("active", b === btn));
+          document.getElementById("feeRentWrap").classList.toggle("hidden", state.feeType !== "rent");
+          document.getElementById("feePrimaryLabel").textContent = state.feeType === "sale" ? "거래금액 (만원)" : "보증금 (만원)";
+          calcFee();
+        });
+      });
+      ["feePrimaryAmt", "feeMonthlyRent", "feeVatToggle"].forEach(id => {
+        document.getElementById(id).addEventListener("input", calcFee);
+        document.getElementById(id).addEventListener("change", calcFee);
+      });
+
+      // Modal listeners
+      document.getElementById("closeModalBtn").addEventListener("click", closeModal);
+      document.getElementById("detailModal").addEventListener("click", (e) => {
+        if (e.target.id === "detailModal") closeModal();
+      });
+      document.getElementById("modalBookmarkBtn").addEventListener("click", () => {
+        if (activeModalItem) toggleBookmark(activeModalItem.id);
+      });
+      document.getElementById("modalToCalcBtn").addEventListener("click", () => {
+        if (!activeModalItem) return;
+        const eok = Math.max(1, Math.min(25, Number((activeModalItem.price / 10000).toFixed(1))));
+        if (activeModalItem.type === "매매") {
+          document.getElementById("loanPrice").value = String(Math.min(20, Math.max(2, eok)));
+          document.getElementById("taxPrice").value = String(eok);
+          document.getElementById("feePrimaryAmt").value = String(activeModalItem.price);
+          calcLoan();
+          calcTax();
+          calcFee();
+        }
+        closeModal();
+        switchTab("calculators");
+        showToast(`${activeModalItem.name} 가격을 계산기에 적용했습니다.`);
+      });
+
+      // Saved tab checklist & memo
+      document.getElementById("checkForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const input = document.getElementById("checkInput");
+        const text = input.value.trim();
+        if (!text) return;
+        state.checklist.push({ id: "c-" + Date.now(), text, done: false });
+        input.value = "";
+        saveState();
+        renderSaved();
+        showToast("체크리스트에 추가했습니다.");
+      });
+
+      let memoTimer = null;
+      document.getElementById("freeMemoArea").addEventListener("input", (e) => {
+        state.memo = e.target.value;
+        saveState();
+        const status = document.getElementById("memoSavedStatus");
+        status.textContent = "자동 저장됨";
+        clearTimeout(memoTimer);
+        memoTimer = setTimeout(() => { status.textContent = ""; }, 1800);
+      });
+
+      // Escape key closes modal
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeModal();
+      });
+
+      // 3D Neighborhood Explorer controls
+      document.querySelectorAll("[data-preset]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const p = CAMERA_PRESETS[btn.dataset.preset];
+          if (!p) return;
+          e3d.target = { ...p };
+          document.querySelectorAll("[data-preset]").forEach(b => b.classList.toggle("active", b === btn));
+        });
+      });
+      document.getElementById("mode3dSelect").addEventListener("change", (e) => {
+        e3d.mode = e.target.value;
+        updateBuildingVisuals();
+      });
+      document.getElementById("sunTimeSlider").addEventListener("input", (e) => {
+        applySunTime(parseFloat(e.target.value) || 13);
+      });
+      document.getElementById("toggleRotate3dBtn").addEventListener("click", (e) => {
+        e3d.autoRotate = !e3d.autoRotate;
+        const btn = e.currentTarget;
+        btn.classList.toggle("border-[#0F5C4D]", e3d.autoRotate);
+        btn.classList.toggle("bg-[#E8F2EF]", e3d.autoRotate);
+        btn.classList.toggle("text-[#0F5C4D]", e3d.autoRotate);
+      });
+      document.getElementById("toggleLabels3dBtn").addEventListener("click", (e) => {
+        e3d.showLabels = !e3d.showLabels;
+        const btn = e.currentTarget;
+        btn.textContent = e3d.showLabels ? "라벨 ON" : "라벨 OFF";
+        btn.classList.toggle("border-[#0F5C4D]", e3d.showLabels);
+        btn.classList.toggle("bg-[#E8F2EF]", e3d.showLabels);
+        btn.classList.toggle("text-[#0F5C4D]", e3d.showLabels);
+        btn.classList.toggle("text-[#52525B]", !e3d.showLabels);
+      });
+      document.getElementById("insp3dCalcBtn").addEventListener("click", () => {
+        const c = SCENE_COMPLEXES.find(x => x.id === e3d.selectedId);
+        if (!c) return;
+        const eok = Math.max(1, Math.min(25, Number((c.price / 10000).toFixed(1))));
+        document.getElementById("loanPrice").value = String(Math.min(20, Math.max(2, eok)));
+        document.getElementById("taxPrice").value = String(eok);
+        document.getElementById("feePrimaryAmt").value = String(c.price);
+        calcLoan();
+        calcTax();
+        calcFee();
+        switchTab("calculators");
+        showToast(`${c.name} 가격을 계산기에 적용했습니다.`);
+      });
+      document.getElementById("insp3dBookmarkBtn").addEventListener("click", () => {
+        const c = SCENE_COMPLEXES.find(x => x.id === e3d.selectedId);
+        if (!c || !c.listingId) return;
+        toggleBookmark(c.listingId);
+        selectComplex3D(c);
+      });
+
+      // Initial render
+      initCharts();
+      renderTopRank();
+      renderListings();
+      calcLoan();
+      calcTax();
+      calcFee();
+      renderSaved();
+    });
+  </script>
+</body>
+</html>
